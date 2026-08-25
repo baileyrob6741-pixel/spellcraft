@@ -417,10 +417,9 @@
   <div class="setRow">PIXEL SIZE <input type="range" id="pixSlider" min="1" max="6" step="1" value="3"><output id="pixOut">3</output></div>
   <div class="setRow">SOUND <input type="checkbox" id="sndChk" checked style="width:18px;height:18px;accent-color:var(--ember)"></div>
   <div class="setRow">LIVING SETTLERS (AI) <input type="checkbox" id="aiChk" checked style="width:18px;height:18px;accent-color:var(--ember)"></div>
-  <div class="setRow">GRASS <select id="grassQ" style="flex:1;background:#0a0c0b;border:2px solid var(--line);color:var(--bone);font-family:inherit;font-size:10px;padding:5px">
-    <option value="lush">LUSH — thickest meadow</option>
-    <option value="balanced">BALANCED — recommended</option>
-    <option value="fast">FAST — for weaker machines</option>
+  <div class="setRow">GRAPHICS <select id="grassQ" style="flex:1;background:#0a0c0b;border:2px solid var(--line);color:var(--bone);font-family:inherit;font-size:10px;padding:5px">
+    <option value="high">HIGH — full meadow</option>
+    <option value="fast">LIGHT — for weaker machines</option>
   </select></div>
   <div class="setRow">ENGINE <select id="aiEngine" style="flex:1;background:#0a0c0b;border:2px solid var(--line);color:var(--bone);font-family:inherit;font-size:10px;padding:5px">
     <option value="auto">AUTO — use whatever is available</option>
@@ -1517,7 +1516,7 @@ window.VillagerVoiceCall = VillagerVoiceCall;
    SPELLCRAFT — isometric dark-fantasy survival
    ============================================================= */
 "use strict";
-const MAP = 112;
+const MAP = 240;                  // a far wider archipelago than the old 112
 const TW = 96, TH = 48;            // iso tile footprint in screen px (pre-pixelation)
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const rnd=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
@@ -1567,12 +1566,18 @@ const GVAR=8;                              // blade-pattern variants per tier
 const GTIER=[0,.40,.70,1];                 // clearing → short → medium → full
 
 const GRASS_Q={
-  lush:    {n:1.3, var:GVAR, gw:TW+26, top:26, feather:true},
-  balanced:{n:1,   var:GVAR, gw:TW+20, top:22, feather:true},
-  fast:    {n:.5,  var:4,    gw:TW+6,  top:12, feather:false, skipBare:true}
+  // two settings only: the full meadow, or a lighter one for weaker machines
+  high:{n:1.15, var:GVAR, gw:TW+22, top:24, feather:true},
+  fast:{n:.5,   var:4,    gw:TW+6,  top:12, feather:false, skipBare:true},
+  // older saves may still name the removed levels
+  lush:{n:1.15, var:GVAR, gw:TW+22, top:24, feather:true},
+  balanced:{n:1.15, var:GVAR, gw:TW+22, top:24, feather:true}
 };
 let grassFeather=true, grassSkipBare=false;
-function grassQuality(){ return localStorage.getItem('spellcraft_grass_q')||'balanced'; }
+function grassQuality(){
+  const q=localStorage.getItem('spellcraft_grass_q')||'high';
+  return (q==='lush'||q==='balanced')?'high':q;      // migrate the old three
+}
 
 /* palettes: deep forest, medium, moss, yellow-green, faint gold, dark blades */
 const GPAL={
@@ -1773,24 +1778,38 @@ const OB=(t,x,y,hp,extra)=>Object.assign({t,x,y,hp,maxhp:hp},extra||{});
 let village={x:0,y:0,fires:[]};
 let isles=[];
 let goodCastle={x:0,y:0}, evilCastle={x:0,y:0};
+let hamlets=[];
 let eggObtained=false;
 
 function genWorld(){
-  tiles=new Uint8Array(MAP*MAP); objs=new Map();
+  tiles=new Uint8Array(MAP*MAP); objs=new Map(); isleMapDirty=true;
   const n1=genNoise(), n2=genNoise();
-  // archipelago: one main isle + a scatter of outer isles
-  isles=[{x:MAP/2+rnd(-6,6), y:MAP/2+rnd(-6,6), r:20, main:true}];
-  for(let i=0;i<7;i++){
-    for(let t2=0;t2<40;t2++){
-      const a=rnd(Math.PI*2), d=rnd(27,44);
+  /* A proper archipelago: your home isle at the centre, then rings of
+     islands out to the horizon. Some of them already have people on them. */
+  isles=[{x:MAP/2+rnd(-6,6), y:MAP/2+rnd(-6,6), r:22, main:true}];
+  const ISLE_TARGET=34;
+  for(let i=0;i<ISLE_TARGET;i++){
+    for(let t2=0;t2<80;t2++){
+      // spread outward in rings so the far water is not empty
+      const ring=1+Math.floor(i/7);
+      const a=rnd(Math.PI*2), d=rnd(26+ring*18, 42+ring*20);
       const x=MAP/2+Math.cos(a)*d, y=MAP/2+Math.sin(a)*d;
-      if(x<10||y<10||x>MAP-10||y>MAP-10) continue;
-      if(isles.some(s=>dist(x,y,s.x,s.y)<s.r+9)) continue;
+      if(x<14||y<14||x>MAP-14||y>MAP-14) continue;
+      if(isles.some(s=>dist(x,y,s.x,s.y)<s.r+11)) continue;
       const roll=Math.random();
-      isles.push({x,y,r:rnd(6,12),main:false,
-        gloom:roll<.38, grave:roll>=.38&&roll<.62, empty:roll>=.62&&roll<.82});
+      const big=Math.random()<.3;
+      isles.push({x,y,r:big?rnd(11,17):rnd(6,12),main:false,
+        gloom:roll<.30, grave:roll>=.30&&roll<.48, empty:roll>=.48&&roll<.62,
+        // roughly one in five is a settled isle with its own hamlet
+        hamlet:roll>=.62&&roll<.80&&big});
       break;
     }
+  }
+  // make sure a few hamlets exist even if the rolls were unkind
+  if(isles.filter(s=>s.hamlet).length<3){
+    isles.filter(s=>!s.main&&s.r>=11&&!s.grave).slice(0,3).forEach(s=>{
+      s.hamlet=true; s.gloom=false; s.empty=false;
+    });
   }
   if(!isles.some(s=>s.grave)&&isles.length>1){ isles[1].grave=true; isles[1].gloom=false; }
   for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
@@ -1881,6 +1900,38 @@ function genWorld(){
    if(!objs.has(sxk)&&tiles[idx(village.x-3,village.y+2)]>1) objs.set(sxk,OB('stall',village.x-3,village.y+2,120));}
   // starter chest near village (never a mimic)
   objs.set((village.x+2)+','+(village.y+2),OB('chest',village.x+2,village.y+2,1,{mimic:false,opened:false,starter:true}));
+  // hamlets on the outer isles: real little villages you can sail to
+  hamlets=[];
+  isles.filter(s=>s.hamlet).forEach(s=>{
+    let spot=null;
+    for(let tr=0;tr<900;tr++){
+      const x=~~(s.x+rnd(-s.r*.5,s.r*.5)), y=~~(s.y+rnd(-s.r*.5,s.r*.5));
+      let ok=true;
+      for(let dy=-4;dy<=4&&ok;dy++)for(let dx=-4;dx<=4&&ok;dx++)
+        if(!inMap(x+dx,y+dy)||tiles[idx(x+dx,y+dy)]<2) ok=false;
+      if(ok){ spot={x,y}; break; }
+    }
+    if(!spot) return;
+    hamlets.push(spot);
+    // clear the ground and put down homes, a fire and a stall
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+      const k2=(spot.x+dx)+','+(spot.y+dy);
+      const o2=objs.get(k2);
+      if(o2&&(o2.t==='tree'||o2.t==='bush'||o2.t==='rock')) objs.delete(k2);
+    }
+    [[-3,-2],[3,-3],[-3,2],[3,2]].forEach(off=>{
+      const hx=spot.x+off[0], hy=spot.y+off[1];
+      if(inMap(hx,hy)&&tiles[idx(hx,hy)]>1&&!objs.has(hx+','+hy))
+        objs.set(hx+','+hy,OB('vhouse',hx,hy,240));
+    });
+    objs.set(spot.x+','+spot.y,OB('campfire',spot.x,spot.y,60,{lit:true}));
+    const sk=(spot.x-2)+','+(spot.y+2);
+    if(!objs.has(sk)&&inMap(spot.x-2,spot.y+2)&&tiles[idx(spot.x-2,spot.y+2)]>1)
+      objs.set(sk,OB('stall',spot.x-2,spot.y+2,120));
+    const ck=(spot.x+2)+','+(spot.y-1);
+    if(!objs.has(ck)&&inMap(spot.x+2,spot.y-1)&&tiles[idx(spot.x+2,spot.y-1)]>1)
+      objs.set(ck,OB('chest',spot.x+2,spot.y-1,1,{mimic:Math.random()<.2,opened:false}));
+  });
   placeCastle(goodCastle.x,goodCastle.y,false);
   placeCastle(evilCastle.x,evilCastle.y,true);
   // the runestone at the heart of the largest graveyard
@@ -2722,28 +2773,110 @@ function drawDragon(pt,t){
   const by=syG-10*S-hov;
   shadow(sx,syG,13*S);
   const flap=Math.sin(t*(ridden?12:6))*9*S;
-  // wings
-  octx.fillStyle='#3a2545';
-  octx.beginPath();octx.moveTo(sx-6*S,by);octx.lineTo(sx-22*S,by-10*S-flap);octx.lineTo(sx-14*S,by+2*S);octx.closePath();octx.fill();
-  octx.beginPath();octx.moveTo(sx+6*S,by);octx.lineTo(sx+22*S,by-10*S-flap);octx.lineTo(sx+14*S,by+2*S);octx.closePath();octx.fill();
-  // tail
-  octx.strokeStyle='#20362a'; octx.lineWidth=3*S;
-  octx.beginPath();octx.moveTo(sx-8*S,by+3*S);octx.quadraticCurveTo(sx-18*S,by+8*S,sx-22*S,by+2*S);octx.stroke();
-  octx.fillStyle='#e2833a'; octx.fillRect(sx-24*S,by,4*S,4*S);
-  // body
-  octx.fillStyle='#26402e'; octx.beginPath(); octx.ellipse(sx,by,11*S,8*S,0,0,7); octx.fill();
-  octx.fillStyle='#31543a'; octx.beginPath(); octx.ellipse(sx-1*S,by-2*S,7*S,5*S,0,0,7); octx.fill();
-  // head
-  octx.fillStyle='#2c4a34'; octx.fillRect(sx+6*S,by-12*S,9*S,8*S);
-  octx.fillStyle='#20362a'; octx.fillRect(sx+13*S,by-9*S,5*S,4*S);
-  octx.fillStyle='#e2833a'; octx.fillRect(sx+10*S,by-10*S,2.5*S,2.5*S);
-  octx.fillStyle='#1a2c22'; octx.fillRect(sx+6*S,by-15*S,2*S,4*S); octx.fillRect(sx+10*S,by-15*S,2*S,4*S);
+  const glow=.55+Math.sin(t*3.4)*.25;
+  // membranous wings: ribbed, with a lighter membrane between the fingers
+  const wing=dir=>{
+    const wx=sx+dir*7*S, tipx=sx+dir*30*S, tipy=by-16*S-flap;
+    octx.fillStyle='#4a2f58';
+    octx.beginPath();
+    octx.moveTo(wx,by-2*S);
+    octx.quadraticCurveTo(sx+dir*20*S,by-22*S-flap, tipx,tipy);
+    octx.quadraticCurveTo(sx+dir*22*S,by-2*S-flap*.4, sx+dir*17*S,by+6*S);
+    octx.quadraticCurveTo(sx+dir*11*S,by+5*S, wx,by+2*S);
+    octx.closePath(); octx.fill();
+    octx.fillStyle='#5d3a6d';
+    octx.beginPath();
+    octx.moveTo(wx,by-1*S);
+    octx.quadraticCurveTo(sx+dir*18*S,by-17*S-flap, tipx-dir*3*S,tipy+3*S);
+    octx.quadraticCurveTo(sx+dir*16*S,by-4*S-flap*.4, wx,by+1*S);
+    octx.closePath(); octx.fill();
+    // finger bones
+    octx.strokeStyle='#2e1c38'; octx.lineWidth=1.4*S;
+    for(let k=0;k<3;k++){
+      octx.beginPath(); octx.moveTo(wx,by);
+      octx.lineTo(sx+dir*(16+k*5)*S, by-(12-k*5)*S-flap*(1-k*.2));
+      octx.stroke();
+    }
+    // leading claw
+    octx.fillStyle='#d8cfae';
+    octx.beginPath();octx.moveTo(tipx,tipy);octx.lineTo(tipx+dir*4*S,tipy-2*S);
+    octx.lineTo(tipx-dir*1*S,tipy+3*S);octx.closePath();octx.fill();
+  };
+  wing(-1); wing(1);
+  // long tail with a spaded tip and spines
+  octx.strokeStyle='#20362a'; octx.lineWidth=4*S; octx.lineCap='round';
+  octx.beginPath();
+  octx.moveTo(sx-9*S,by+3*S);
+  octx.quadraticCurveTo(sx-22*S,by+10*S+Math.sin(t*2.6)*3*S,sx-31*S,by+1*S);
+  octx.stroke(); octx.lineCap='butt';
+  octx.fillStyle='#31543a';
+  for(let k=0;k<4;k++){
+    const q=k/4, tx4=sx-(10+q*20)*S, ty4=by+(4+Math.sin(t*2.6)*2)*S+q*3*S;
+    octx.beginPath();octx.moveTo(tx4-1.5*S,ty4);octx.lineTo(tx4+1.5*S,ty4);
+    octx.lineTo(tx4,ty4-4*S);octx.closePath();octx.fill();
+  }
+  octx.fillStyle='#e2833a';
+  octx.beginPath();octx.moveTo(sx-31*S,by+1*S);octx.lineTo(sx-38*S,by-3*S);
+  octx.lineTo(sx-36*S,by+4*S);octx.closePath();octx.fill();
+  // haunches and clawed feet
+  octx.fillStyle='#20362a';
+  octx.beginPath(); octx.ellipse(sx-3*S,by+6*S,5*S,4*S,0,0,7); octx.fill();
+  octx.fillStyle='#1a2c22';
+  octx.fillRect(sx-6*S,by+8*S,3*S,4*S); octx.fillRect(sx+1*S,by+8*S,3*S,4*S);
+  octx.fillStyle='#d8cfae';
+  octx.fillRect(sx-7*S,by+11*S,5*S,1.4*S); octx.fillRect(sx,by+11*S,5*S,1.4*S);
+  // body: scaled belly, ridged back
+  octx.fillStyle='#26402e'; octx.beginPath(); octx.ellipse(sx,by,12*S,8.5*S,0,0,7); octx.fill();
+  octx.fillStyle='#31543a'; octx.beginPath(); octx.ellipse(sx-1*S,by-2.5*S,8*S,5.5*S,0,0,7); octx.fill();
+  octx.fillStyle='#3f6a48';
+  for(let k=-2;k<=2;k++){
+    octx.beginPath(); octx.ellipse(sx+k*3.4*S,by-4*S,2.2*S,1.5*S,0,0,7); octx.fill();
+  }
+  octx.fillStyle='#c9a86a';
+  for(let k=-1;k<=1;k++) octx.fillRect(sx+k*3.4*S-1.4*S,by+3*S,2.8*S,1.6*S);
+  // dorsal spines running up to the skull
+  octx.fillStyle='#1a2c22';
+  for(let k=0;k<4;k++){
+    const bx4=sx-6*S+k*4*S;
+    octx.beginPath();octx.moveTo(bx4-2*S,by-7*S);octx.lineTo(bx4+2*S,by-7*S);
+    octx.lineTo(bx4,by-(12+k)*S);octx.closePath();octx.fill();
+  }
+  // neck and horned head
+  octx.fillStyle='#2c4a34';
+  octx.beginPath();
+  octx.moveTo(sx+5*S,by-4*S); octx.lineTo(sx+11*S,by-13*S);
+  octx.lineTo(sx+15*S,by-11*S); octx.lineTo(sx+9*S,by-1*S);
+  octx.closePath(); octx.fill();
+  octx.fillStyle='#31543a'; octx.fillRect(sx+9*S,by-19*S,11*S,9*S);
+  octx.fillStyle='#2c4a34'; octx.fillRect(sx+9*S,by-19*S,11*S,3*S);
+  // snout and jaw
+  octx.fillStyle='#20362a'; octx.fillRect(sx+18*S,by-16*S,7*S,5*S);
+  octx.fillStyle='#1a2c22'; octx.fillRect(sx+18*S,by-12*S,6*S,2*S);
+  octx.fillStyle='#d8cfae';
+  octx.fillRect(sx+21*S,by-12*S,1.4*S,2.4*S); octx.fillRect(sx+23*S,by-12*S,1.4*S,2*S);
+  // nostril smoke
+  octx.fillStyle='rgba(190,190,185,.22)';
+  octx.beginPath();octx.arc(sx+26*S+Math.sin(t*1.6)*2*S,by-17*S-Math.abs(Math.sin(t*1.2))*5*S,2*S,0,7);octx.fill();
+  // horns and brow
+  octx.fillStyle='#d8cfae';
+  octx.beginPath();octx.moveTo(sx+10*S,by-19*S);octx.lineTo(sx+13*S,by-19*S);
+  octx.lineTo(sx+8*S,by-27*S);octx.closePath();octx.fill();
+  octx.beginPath();octx.moveTo(sx+15*S,by-19*S);octx.lineTo(sx+18*S,by-19*S);
+  octx.lineTo(sx+19*S,by-26*S);octx.closePath();octx.fill();
+  octx.fillStyle='#1a2c22';
+  octx.beginPath();octx.moveTo(sx+9*S,by-18*S);octx.lineTo(sx+14*S,by-18*S);
+  octx.lineTo(sx+9*S,by-14*S);octx.closePath();octx.fill();
+  // burning eye
+  octx.fillStyle='rgba(226,131,58,'+(glow*.5).toFixed(2)+')';
+  octx.beginPath();octx.arc(sx+15*S,by-15*S,5*S,0,7);octx.fill();
+  octx.fillStyle='#f0c060'; octx.fillRect(sx+13*S,by-16*S,3.4*S,2.6*S);
+  octx.fillStyle='#0a0c0b'; octx.fillRect(sx+14.2*S,by-16*S,1.2*S,2.6*S);
   // name label
   if(pt.name){
     octx.textAlign='center'; octx.font='bold 11px Courier New';
     const lab=pt.name.toUpperCase()+(pt.stage<2?' ('+(pt.stage===0?'HATCHLING':'YOUNG')+' '+pt.xp+'/'+(pt.stage===0?8:20)+')':'');
-    octx.fillStyle='#000'; octx.fillText(lab,sx+1,by-20*S+1);
-    octx.fillStyle='#e2a35a'; octx.fillText(lab,sx,by-20*S);
+    octx.fillStyle='#000'; octx.fillText(lab,sx+1,by-33*S+1);
+    octx.fillStyle='#e2a35a'; octx.fillText(lab,sx,by-33*S);
   }
 }
 
@@ -2751,36 +2884,139 @@ function drawDragon(pt,t){
 let INT=null;
 const INT_DEFS={hut:{W:7,H:5},house:{W:9,H:6},manor:{W:12,H:8},castle:{W:14,H:9}};
 let caveNodes=[], caveMobs=[];
+/* =================================================================
+   THE DEEP MINES
+   A cave is no longer one room. Each has several floors joined by
+   ladders. The deeper you go the richer the rock and the worse the
+   things living in it: stone near the surface, crystal at the bottom.
+================================================================= */
+let caveDeco=[], caveLadder=null;
+
+// what the rock gives up, floor by floor
+function floorOre(floor,floors){
+  const last=floor>=floors, deep=floor>=floors-1;
+  if(floor===1) return [['stone',7],['rubble',4]];
+  if(floor===2) return [['stone',6],['coal',3],['rubble',3]];
+  if(floor===3) return [['stone',4],['coal',3],['iron',4],['rubble',2]];
+  if(last)      return [['crystal',6],['gem',3],['iron',3],['stone',2]];
+  if(deep)      return [['iron',5],['gem',2],['crystal',3],['coal',2]];
+  return [['iron',5],['coal',3],['gem',2],['stone',3]];
+}
+// and what lives there
+function floorMobs(floor,floors){
+  if(floor===1) return ['rat','rat','rat','bat','mimic'];
+  if(floor===2) return ['rat','bat','bat','spider','mimic'];
+  if(floor===3) return ['bat','spider','spider','slime'];
+  if(floor>=floors) return ['worm','worm','slime','spider'];
+  return ['spider','slime','slime','worm'];
+}
+const MOB_STATS={
+  rat:   {hp:20, dmg:5,  spd:2.3, xp:2},
+  bat:   {hp:28, dmg:7,  spd:2.8, xp:3},
+  mimic: {hp:70, dmg:15, spd:1.1, xp:6},
+  spider:{hp:52, dmg:12, spd:2.5, xp:5},
+  slime: {hp:90, dmg:14, spd:1.2, xp:7},
+  worm:  {hp:150,dmg:22, spd:1.6, xp:12}
+};
+const MOB_NAME={rat:'CAVE RAT',bat:'BAT',mimic:'STONE MIMIC',spider:'CAVERN SPIDER',
+  slime:'GLOW SLIME',worm:'GNAWING WORM'};
+
 function enterCave(o){
-  const d=3+o.depth*2;
-  INT={kind:'cave', W:9+o.depth*3, H:6+o.depth*2, px:0, py:0, obj:o, cave:true, depth:o.depth, rx:P.x, ry:P.y};
-  INT.px=(INT.W>>1)+.5; INT.py=INT.H-1.5;
-  // seed ore veins and rubble
-  caveNodes=[]; caveMobs=[];
-  const HPK={stone:26,coal:30,iron:40,crystal:56,gem:70};
+  const floors=2+o.depth;                    // one star = 3 floors, three = 5
+  INT={kind:'cave', W:0,H:0, px:0,py:0, obj:o, cave:true, depth:o.depth,
+       floor:1, floors, rx:P.x, ry:P.y};
+  genCaveFloor(1);
+  closePanels(); if(buildMode) toggleBuild();
+  msg('You duck into the mine. '+floors+' floors sink into the dark below.','');
+  sfx(120,.35,'sawtooth',.09,-50);
+}
+
+function genCaveFloor(floor){
+  const I=INT, d=I.depth;
+  I.floor=floor;
+  // rooms get wider and longer as you descend
+  I.W=12+d+floor*2; I.H=8+Math.round(floor*1.4);
+  I.px=(I.W>>1)+.5; I.py=I.H-1.5;
+  caveNodes=[]; caveMobs=[]; caveDeco=[]; caveLadder=null;
+
+  const HPK={stone:26,coal:30,iron:44,crystal:60,gem:74,rubble:14};
+  // the way down sits in the far half of the room, never beside the way up
+  if(floor<I.floors){
+    for(let tr=0;tr<80;tr++){
+      const x=rnd(2.5,I.W-2.5), y=rnd(1.8,I.H*.55);
+      if(Math.abs(x-I.px)<3&&Math.abs(y-I.py)<3) continue;
+      caveLadder={x,y}; break;
+    }
+    if(!caveLadder) caveLadder={x:I.W*.5,y:2.5};
+  }
+  const free=(x,y)=>{
+    if(Math.abs(x-I.px)<2.4&&Math.abs(y-I.py)<2.4) return false;
+    if(caveNodes.some(n=>dist(n.x,n.y,x,y)<1.15)) return false;
+    if(caveLadder&&dist(caveLadder.x,caveLadder.y,x,y)<2.2) return false;
+    return true;
+  };
   const place=kind=>{
-    for(let tr=0;tr<60;tr++){
-      const x=rnd(1.9,INT.W-1.9), y=rnd(1.9,INT.H-2.6);
-      if(Math.abs(x-INT.px)<2&&Math.abs(y-INT.py)<2) continue;
-      if(caveNodes.some(n=>dist(n.x,n.y,x,y)<1.05)) continue;
+    for(let tr=0;tr<80;tr++){
+      const x=rnd(1.9,I.W-1.9), y=rnd(1.9,I.H-2.6);
+      if(!free(x,y)) continue;
       caveNodes.push({x,y,kind,hp:HPK[kind],max:HPK[kind]});
       return true;
     }
     return false;
   };
-  const d2=o.depth;
-  for(let i=0;i<3+d2*2;i++) place('stone');
-  for(let i=0;i<2+d2;i++)   place('coal');
-  for(let i=0;i<2+d2*2;i++) place('iron');
-  for(let i=0;i<1+d2;i++)   place('crystal');
-  for(let i=0;i<(d2>=2?2:1);i++) place('gem');
-  for(let i=0;i<1+o.depth;i++){
-    caveMobs.push({x:rnd(2,INT.W-2),y:rnd(1.5,INT.H-3),hp:40+o.depth*12,max:40+o.depth*12,
-      cool:rnd(1),z:rnd(6.28),kind:Math.random()<.5?'bat':'crawler'});
+  floorOre(floor,I.floors).forEach(o2=>{
+    for(let i=0;i<o2[1]+irnd(0,2);i++) place(o2[0]);
+  });
+
+  // things that live down here, tougher the deeper you are
+  const pool=floorMobs(floor,I.floors);
+  const count=2+floor+irnd(0,d);
+  for(let i=0;i<count;i++){
+    const kind=pick(pool), st=MOB_STATS[kind], scale=1+(floor-1)*.18;
+    const hp=Math.round(st.hp*scale);
+    for(let tr=0;tr<40;tr++){
+      const x=rnd(2,I.W-2), y=rnd(1.5,I.H-3);
+      if(dist(x,y,I.px,I.py)<4) continue;
+      caveMobs.push({x,y,hp,max:hp,kind,cool:rnd(1),z:rnd(6.28),
+        dmg:Math.round(st.dmg*scale),spd:st.spd,xp:st.xp,
+        hidden:kind==='mimic',anger:0});
+      break;
+    }
   }
-  closePanels(); if(buildMode) toggleBuild();
-  msg('You duck into the cave. Depth '+o.depth+'.','');
-  sfx(120,.35,'sawtooth',.09,-50);
+
+  // scenery: none of it blocks you, it is all for the eye
+  const D=(kind,n)=>{ for(let i=0;i<n;i++)
+    caveDeco.push({kind,x:rnd(1.2,I.W-1.2),y:rnd(1.1,I.H-1.4),r:Math.random(),z:rnd(6.28)}); };
+  D('stalagmite',9+floor*3); D('rubble',16+floor*4); D('grit',22+floor*4);
+  D('puddle',3+irnd(1,3)); D('crack',8+floor*2);
+  D('bones',2+irnd(0,3)); D('beam',3+irnd(1,2)); D('torch',3+irnd(0,2));
+  if(floor>=3) D('shroom',5+floor*2);
+  if(floor>=I.floors-1) D('geode',3+irnd(1,3));
+  if(floor<=2) D('rail',2+irnd(0,2));
+  D('moss',6+floor*2);
+
+  const nm=floor===1?'just inside the mouth.'
+    :floor>=I.floors?'the bottom. The air is cold and the walls glitter.'
+    :'the rock is darker here.';
+  msg('FLOOR '+floor+' of '+I.floors+' — '+nm,floor>=I.floors?'good':'');
+}
+
+function caveDescend(){
+  if(!INT||!INT.cave||!caveLadder) return;
+  if(dist(caveLadder.x,caveLadder.y,INT.px,INT.py)>1.6) return;
+  if(caveMobs.length>0){
+    floatTxt(INT.px,INT.py-1,'SOMETHING STILL MOVES','#e07060');
+    msg('Not while something down here still breathes.','warn');
+    return;
+  }
+  genCaveFloor(INT.floor+1);
+  sfx(90,.4,'sawtooth',.11,-60);
+}
+function caveAscend(){
+  if(!INT||!INT.cave) return;
+  if(INT.floor<=1){ exitHouse(); return; }
+  genCaveFloor(INT.floor-1);
+  sfx(200,.3,'square',.09,60);
 }
 // spells inside a cave resolve instantly against whatever is in the tunnel
 function caveCast(i){
@@ -2855,16 +3091,17 @@ function caveMine(){
     if(da<1.1||d<.9){ bd=d; best=n; }
   });
   if(!best) return;
-  const need={stone:0,coal:0,iron:1,crystal:2,gem:2}[best.kind];
+  const need={rubble:0,stone:0,coal:0,iron:1,crystal:2,gem:2}[best.kind];
   if(P.pick<need){ floatTxt(INT.px,INT.py-1,'NEED A BETTER PICK','#e07060'); return; }
   best.hp-=12+P.pick*8;
   P.usePick=.25;
   sfx(80,.06,'square',.07);
   for(let i=0;i<4;i++)parts.push({x:INT.px+rnd(-.3,.3),y:INT.py+rnd(-.3,.3),vx:rnd(-1,1),vy:rnd(-1,1),vz:rnd(2,4),z:.3,life:.4,
-    col:best.kind==='stone'?'#8a8f96':best.kind==='coal'?'#3a3a3e':best.kind==='iron'?'#c07840':'#b08fe8',sz:3});
+    col:(best.kind==='stone'||best.kind==='rubble')?'#8a8f96':best.kind==='coal'?'#3a3a3e'
+      :best.kind==='iron'?'#c07840':best.kind==='gem'?'#f0c060':'#b08fe8',sz:3});
   if(best.hp<=0){
-    const g={stone:['stone',irnd(4,7)],coal:['coal',irnd(3,6)],iron:['iron',irnd(3,6)],
-      crystal:['crystal',irnd(2,5)],gem:['crystal',irnd(5,9)]}[best.kind];
+    const g={rubble:['stone',irnd(1,3)],stone:['stone',irnd(4,7)],coal:['coal',irnd(3,6)],
+      iron:['iron',irnd(3,6)],crystal:['crystal',irnd(3,6)],gem:['crystal',irnd(5,9)]}[best.kind];
     P.res[g[0]]=(P.res[g[0]]||0)+g[1];
     if(best.kind==='gem'&&Math.random()<.35) giveCard(pick(CARD_POOL));
     floatTxt(INT.px,INT.py-1,'+'+g[1]+' '+g[0].toUpperCase(),'#d0a878');
@@ -2880,10 +3117,25 @@ function caveFight(){
   best.hp-=mdmg();
   floatTxt(best.x,best.y-1.2,''+mdmg(),'#f0d0a0');
   sfx(140,.08,'sawtooth',.08,-60);
+  if(best.hidden){ best.hidden=false; msg('The rock UNFOLDS — a stone mimic!','bad'); sfx(70,.3,'sawtooth',.14,-40); }
   if(best.hp<=0){
     caveMobs.splice(caveMobs.indexOf(best),1);
-    gainXP(6); kills++;
+    gainXP(best.xp||6); kills++;
+    floatTxt(best.x,best.y-1.4,(MOB_NAME[best.kind]||'IT')+' SLAIN','#9fd08f');
+    // a glow slime bursts into two smaller ones the first time it dies
+    if(best.kind==='slime'&&!best.split){
+      for(let i=0;i<2;i++){
+        const hp=Math.round(best.max*.35);
+        caveMobs.push({x:best.x+rnd(-.8,.8),y:best.y+rnd(-.8,.8),hp,max:hp,kind:'slime',
+          split:true,small:true,cool:.5,z:rnd(6.28),dmg:Math.round(best.dmg*.6),
+          spd:1.8,xp:2,hidden:false,anger:0});
+      }
+      msg('The slime splits.','warn');
+    }
     if(Math.random()<.5){P.res.hide=(P.res.hide||0)+1; refreshRes();}
+    if(best.kind==='mimic'){ P.res.stone=(P.res.stone||0)+irnd(4,8); refreshRes();
+      if(Math.random()<.4) giveCard(pick(CARD_POOL)); }
+    if(best.kind==='worm'){ P.res.crystal=(P.res.crystal||0)+irnd(1,3); refreshRes(); }
     if(Math.random()<.2) giveArmour({slot:pick(['head','body','legs']),tier:irnd(1,3)});
   }
 }
@@ -2892,21 +3144,31 @@ function updateCave(dt){
   caveMobs.forEach(m=>{
     m.cool-=dt; m.z+=dt*3;
     const d=dist(m.x,m.y,INT.px,INT.py);
+    // a mimic sits still pretending to be a rock until you are almost on it
+    if(m.hidden){
+      if(d<2.4){ m.hidden=false; m.cool=.5;
+        msg('The rock UNFOLDS — a stone mimic!','bad'); sfx(70,.3,'sawtooth',.14,-40); }
+      return;
+    }
     if(d>1){
       const a=Math.atan2(INT.py-m.y,INT.px-m.x);
-      const sp=m.kind==='bat'?2.2:1.6;
-      const nx=m.x+Math.cos(a)*sp*dt, ny=m.y+Math.sin(a)*sp*dt;
+      let sp=m.spd||1.6, wob=0;
+      // bats jink, spiders skitter in bursts, rats scurry, worms grind straight on
+      if(m.kind==='bat'){ wob=Math.sin(m.z*2.2)*1.1; sp*=1+Math.sin(m.z*1.7)*.35; }
+      else if(m.kind==='spider'){ sp*=(Math.sin(m.z*2.6)>0?1.7:.35); }
+      else if(m.kind==='rat'){ wob=Math.sin(m.z*3.4)*.8; }
+      const nx=m.x+Math.cos(a+wob*.25)*sp*dt, ny=m.y+Math.sin(a+wob*.25)*sp*dt;
       if(nx>1.2&&nx<INT.W-1.2) m.x=nx;
       if(ny>1.2&&ny<INT.H-1.2) m.y=ny;
     } else if(m.cool<=0){
-      m.cool=1.2;
-      const dmg=m.kind==='bat'?7:12;
+      m.cool=m.kind==='worm'?1.6:m.kind==='rat'?.85:1.2;
+      const dmg=m.dmg||10;
       // caves are dangerous: damage applies even indoors
       let d2=Math.max(1,dmg-armDef());
       P.hp-=d2; hitFlash=Math.max(hitFlash,.6);
       floatTxt(INT.px,INT.py-1,'-'+d2,'#e05545');
       sfx(60,.15,'sawtooth',.13,-30);
-      if(P.hp<=0){ P.hp=0; INT=null; caveMobs=[]; caveNodes=[]; die(); return; }
+      if(P.hp<=0){ P.hp=0; INT=null; caveMobs=[]; caveNodes=[]; caveDeco=[]; caveLadder=null; die(); return; }
       refreshBars();
     }
   });
@@ -2935,6 +3197,7 @@ function intWalk(x,y){
   const I=INT, doorX=(I.W>>1)+.5;
   if(I.cave){
     if(y>I.H-1.25) return Math.abs(x-doorX)<.7&&y<I.H-.35;
+    if(false) return false;
     if(x<1.2||x>I.W-1.2||y<1.2) return false;
     return !caveNodes.some(n=>dist(n.x,n.y,x,y)<.55);
   }
@@ -2948,21 +3211,48 @@ function renderCave(t){
   const I=INT;
   octx.fillStyle='#07090a'; octx.fillRect(0,0,VW,VH);
   const ocx=cam.x, ocy=cam.y;
-  cam.x=(I.W/2-I.H/2)*TW/2; cam.y=(I.W/2+I.H/2)*TH/2;
+  // follow the lantern, easing back toward the middle of the room
+  {
+    const cx=(I.W/2-I.H/2)*TW/2, cy=(I.W/2+I.H/2)*TH/2;
+    const px=(I.px-I.py)*TW/2, py=(I.px+I.py)*TH/2;
+    cam.x=px*.72+cx*.28; cam.y=py*.72+cy*.28;
+  }
   const dia=(x,y,col)=>{const [sx,sy]=w2s(x,y);octx.fillStyle=col;
-    octx.beginPath();octx.moveTo(sx,sy);octx.lineTo(sx+TW/2,sy+TH/2);octx.lineTo(sx,sy+TH);octx.lineTo(sx-TW/2,sy+TH/2);octx.closePath();octx.fill();};
+    octx.beginPath();octx.moveTo(sx,sy-1);octx.lineTo(sx+TW/2+1,sy+TH/2);octx.lineTo(sx,sy+TH+1);octx.lineTo(sx-TW/2-1,sy+TH/2);octx.closePath();octx.fill();};
+  // the rock changes character as you go down: dry brown, grey, then black and glittering
+  const fl=I.floor||1, deep=fl/(I.floors||1);
+  const PAL=deep>=.99?{lit:'#3a3346',mid:'#241f30',dark:'#171223',fl1:'#241f2e',fl2:'#2a2436',seam:'#4a3f60'}
+    :deep>.6?  {lit:'#3b3f4a',mid:'#212530',dark:'#151821',fl1:'#242833',fl2:'#292e3a',seam:'#3c4356'}
+    :fl===1?   {lit:'#4a4238',mid:'#2b261e',dark:'#1c1813',fl1:'#302a22',fl2:'#363028',seam:'#54493a'}
+    :          {lit:'#3f454d',mid:'#232830',dark:'#171b21',fl1:'#2b3037',fl2:'#31363e',seam:'#3f4653'};
   // ---- rock walls, all four sides, with a doorway gap at the front ----
   const doorC=I.W>>1;
   const wallBlock=(x,y,h)=>{
     const [sx,sy]=w2s(x,y);
-    const jag=((x*7+y*13)%3)*4;          // uneven, quarried look
-    cube(sx,sy+TH/2,TW/2-4,h+jag,'#3f454d','#1e2227','#2b3037');
-    // seams and embedded sparkle
-    octx.fillStyle='#333941';
+    const v=((x*73856093)^(y*19349663))>>>0;
+    const jag=(v%4)*5;                    // uneven, quarried look
+    cube(sx,sy+TH/2,TW/2-4,h+jag,PAL.lit,PAL.dark,PAL.mid);
+    // bedding planes running through the rock
+    octx.fillStyle=PAL.seam;
     octx.fillRect(sx-14,sy+TH/2-h*.55,28,3);
-    if((x*5+y*3)%7===0){
-      octx.fillStyle=(x+y)%2?'#6a5a4a':'#4a4a58';
+    octx.fillStyle='rgba(0,0,0,.30)';
+    octx.fillRect(sx-14,sy+TH/2-h*.30-((v>>4)%6),28,2);
+    // chisel marks
+    octx.fillStyle='rgba(0,0,0,.22)';
+    for(let i=0;i<3;i++) octx.fillRect(sx-10+((v>>(i*3))%20),sy+TH/2-h*.8+i*7,3,1);
+    // ore glinting in the wall face
+    if((v%7)===0){
+      octx.fillStyle=deep>=.99?'#b08fe8':deep>.6?'#c07840':(x+y)%2?'#6a5a4a':'#4a4a58';
       octx.fillRect(sx-5,sy+TH/2-h*.7,5,5);
+      octx.fillStyle='rgba(255,255,255,.35)'; octx.fillRect(sx-5,sy+TH/2-h*.7,2,2);
+    }
+    // stalactites hanging off the ceiling line
+    if((v%5)===0){
+      octx.fillStyle=PAL.mid;
+      const tipH=8+((v>>7)%14);
+      octx.beginPath();
+      octx.moveTo(sx-6,sy+TH/2-h-jag); octx.lineTo(sx+6,sy+TH/2-h-jag);
+      octx.lineTo(sx,sy+TH/2-h-jag+tipH); octx.closePath(); octx.fill();
     }
   };
   // back wall
@@ -2974,8 +3264,16 @@ function renderCave(t){
     if(x===doorC) continue;
     wallBlock(x,I.H-1,40);
   }
-  // floor
-  for(let y=1;y<I.H-1;y++)for(let x=1;x<I.W-1;x++) dia(x,y,(x+y)%2?'#2e3238':'#33373e');
+  // floor, with grit and damp patches worked in
+  for(let y=1;y<I.H-1;y++)for(let x=1;x<I.W-1;x++){
+    const v=((x*374761393)^(y*668265263))>>>0;
+    dia(x,y,(x+y)%2?PAL.fl1:PAL.fl2);
+    const [sx,sy]=w2s(x,y);
+    octx.fillStyle='rgba(0,0,0,.22)';
+    octx.fillRect(sx-8+((v>>3)%16),sy+TH/2-3+((v>>9)%7),3+((v>>5)%4),2);
+    if((v%9)===0){ octx.fillStyle='rgba(255,255,255,.05)';
+      octx.fillRect(sx-4+((v>>11)%9),sy+TH/2+((v>>13)%5),2,1); }
+  }
   // exit
   const doorX=I.W>>1;
   {const [dsx,dsy]=w2s(doorX,I.H-1); dia(doorX,I.H-1,'#1a1e22');
@@ -2987,36 +3285,382 @@ function renderCave(t){
    octx.beginPath();octx.moveTo(dsx-TW/2,dsy+TH/2);octx.lineTo(dsx,dsy);octx.lineTo(dsx+TW/2,dsy+TH/2);
    octx.lineTo(dsx+TW/2,dsy+TH/2-16);octx.lineTo(dsx,dsy-16);octx.lineTo(dsx-TW/2,dsy+TH/2-16);octx.closePath();octx.fill();
    octx.textAlign='center'; octx.font='bold 10px Courier New';
-   octx.fillStyle='#e8dcbc'; octx.fillText('EXIT',dsx,dsy+TH+12);}
+   octx.fillStyle='#e8dcbc';
+   octx.fillText(I.floor>1?('UP TO FLOOR '+(I.floor-1)):'EXIT',dsx,dsy+TH+12);}
+
+  // ---- scenery: props that dress the tunnel but never block you ----
+  caveDeco.forEach(dc=>{
+    const [sx,sy]=w2s(dc.x,dc.y);
+    const r=dc.r;
+    switch(dc.kind){
+      case 'stalagmite':{
+        const h=10+r*22;
+        octx.fillStyle='rgba(0,0,0,.30)';
+        octx.beginPath();octx.ellipse(sx,sy+TH/2,7,3,0,0,7);octx.fill();
+        octx.fillStyle=PAL.mid;
+        octx.beginPath();octx.moveTo(sx-5,sy+TH/2);octx.lineTo(sx+5,sy+TH/2);
+        octx.lineTo(sx+1,sy+TH/2-h);octx.closePath();octx.fill();
+        octx.fillStyle=PAL.lit;
+        octx.beginPath();octx.moveTo(sx-5,sy+TH/2);octx.lineTo(sx-1,sy+TH/2);
+        octx.lineTo(sx+1,sy+TH/2-h);octx.closePath();octx.fill();
+        break;}
+      case 'rubble':{
+        octx.fillStyle=PAL.mid;
+        for(let i=0;i<3;i++){
+          const ox=(i-1)*5+r*4, oy=(i%2)*3;
+          octx.fillRect(sx+ox-2,sy+TH/2+oy-3,4+r*3,3);
+          octx.fillStyle=PAL.lit; octx.fillRect(sx+ox-2,sy+TH/2+oy-3,2,1);
+          octx.fillStyle=PAL.mid;
+        }
+        break;}
+      case 'puddle':{
+        octx.fillStyle='rgba(90,140,160,.22)';
+        octx.beginPath();octx.ellipse(sx,sy+TH/2,10+r*8,4+r*3,0,0,7);octx.fill();
+        octx.fillStyle='rgba(180,220,240,.16)';
+        octx.beginPath();octx.ellipse(sx-3,sy+TH/2-1,4+r*3,1.6,0,0,7);octx.fill();
+        // a slow drip ring
+        const rip=(t*.6+r)%1;
+        octx.strokeStyle='rgba(200,230,245,'+(0.18*(1-rip)).toFixed(2)+')';
+        octx.lineWidth=1;
+        octx.beginPath();octx.ellipse(sx,sy+TH/2,2+rip*11,1+rip*4,0,0,7);octx.stroke();
+        break;}
+      case 'bones':{
+        octx.fillStyle='#cfc6ad';
+        octx.fillRect(sx-7,sy+TH/2-1,12,2);
+        octx.fillRect(sx-8,sy+TH/2-3,3,3); octx.fillRect(sx+4,sy+TH/2-3,3,3);
+        if(r>.5){
+          octx.beginPath();octx.arc(sx+9,sy+TH/2-3,3.4,0,7);octx.fill();
+          octx.fillStyle='#2a2620';
+          octx.fillRect(sx+7,sy+TH/2-4,2,2); octx.fillRect(sx+10,sy+TH/2-4,2,2);
+        }
+        break;}
+      case 'beam':{
+        // old pit props holding the roof up
+        octx.fillStyle='#4a3826';
+        octx.fillRect(sx-16,sy+TH/2-42,5,42); octx.fillRect(sx+12,sy+TH/2-42,5,42);
+        octx.fillStyle='#5c4630'; octx.fillRect(sx-19,sy+TH/2-46,41,6);
+        octx.fillStyle='rgba(0,0,0,.35)'; octx.fillRect(-0+sx-19,sy+TH/2-41,41,2);
+        octx.fillStyle='#3a2a18';
+        octx.fillRect(sx-16,sy+TH/2-26,5,2); octx.fillRect(sx+12,sy+TH/2-30,5,2);
+        break;}
+      case 'rail':{
+        octx.strokeStyle='#5a5048'; octx.lineWidth=2;
+        octx.beginPath();octx.moveTo(sx-24,sy+TH/2-4);octx.lineTo(sx+24,sy+TH/2+4);octx.stroke();
+        octx.beginPath();octx.moveTo(sx-24,sy+TH/2+3);octx.lineTo(sx+24,sy+TH/2+11);octx.stroke();
+        octx.fillStyle='#3a2f26';
+        for(let i=-2;i<=2;i++) octx.fillRect(sx+i*10-2,sy+TH/2-3+i*1.6,4,9);
+        break;}
+      case 'shroom':{
+        const h=6+r*10, glowc=deep>.6?'#7fd0c0':'#9ad06a';
+        octx.fillStyle='rgba(150,220,180,.10)';
+        octx.beginPath();octx.arc(sx,sy+TH/2-h,12+r*8,0,7);octx.fill();
+        octx.fillStyle='#d8d2c0'; octx.fillRect(sx-1,sy+TH/2-h,2,h);
+        octx.fillStyle=glowc;
+        octx.beginPath();octx.ellipse(sx,sy+TH/2-h,5+r*3,3+r*2,0,Math.PI,0);octx.fill();
+        octx.fillStyle='rgba(255,255,255,.5)';
+        octx.fillRect(sx-2,sy+TH/2-h-2,2,1);
+        break;}
+      case 'grit':{
+        octx.fillStyle='rgba(0,0,0,.30)';
+        for(let i=0;i<4;i++) octx.fillRect(sx-10+((i*37+r*90)%20),sy+TH/2-4+((i*53)%8),2+((i*7)%3),1);
+        octx.fillStyle='rgba(255,255,255,.05)';
+        octx.fillRect(sx-6+((r*80)%12),sy+TH/2-2,2,1);
+        break;}
+      case 'crack':{
+        octx.strokeStyle='rgba(0,0,0,.38)'; octx.lineWidth=1;
+        octx.beginPath();
+        octx.moveTo(sx-12+r*6,sy+TH/2-4);
+        octx.lineTo(sx-2+r*4,sy+TH/2+1);
+        octx.lineTo(sx+7,sy+TH/2-3+r*4);
+        octx.stroke();
+        break;}
+      case 'moss':{
+        octx.fillStyle=deep>.6?'rgba(90,150,140,.16)':'rgba(96,140,70,.16)';
+        octx.beginPath();octx.ellipse(sx,sy+TH/2-2,9+r*7,4+r*3,0,0,7);octx.fill();
+        break;}
+      case 'torch':{
+        // pitch torch driven into the rock, still burning
+        const fli=Math.sin(t*9+dc.z)*1.6, up=34;
+        octx.fillStyle='#3a2a18'; octx.fillRect(sx-2,sy+TH/2-up,4,16);
+        octx.fillStyle='#5a4230'; octx.fillRect(sx-4,sy+TH/2-up-2,8,4);
+        octx.fillStyle='rgba(240,170,70,.16)';
+        octx.beginPath();octx.arc(sx,sy+TH/2-up-6,26+fli*2,0,7);octx.fill();
+        octx.fillStyle='#e2833a';
+        octx.beginPath();octx.moveTo(sx-4,sy+TH/2-up-3);octx.lineTo(sx+4,sy+TH/2-up-3);
+        octx.lineTo(sx+fli,sy+TH/2-up-16);octx.closePath();octx.fill();
+        octx.fillStyle='#f7d489';
+        octx.beginPath();octx.moveTo(sx-2,sy+TH/2-up-4);octx.lineTo(sx+2,sy+TH/2-up-4);
+        octx.lineTo(sx+fli*.6,sy+TH/2-up-11);octx.closePath();octx.fill();
+        break;}
+      case 'geode':{
+        const pulse=.55+Math.sin(t*2+dc.z)*.25;
+        octx.fillStyle='rgba(176,143,232,'+(pulse*.22).toFixed(2)+')';
+        octx.beginPath();octx.arc(sx,sy+TH/2-6,20,0,7);octx.fill();
+        octx.fillStyle=PAL.mid;
+        octx.beginPath();octx.ellipse(sx,sy+TH/2-2,11,7,0,0,7);octx.fill();
+        octx.fillStyle='#2a2038';
+        octx.beginPath();octx.ellipse(sx,sy+TH/2-4,8,5,0,0,7);octx.fill();
+        octx.fillStyle='#b08fe8';
+        for(let i=0;i<5;i++){
+          const a2=Math.PI+ (i/4)*Math.PI;
+          octx.beginPath();
+          octx.moveTo(sx+Math.cos(a2)*6,sy+TH/2-4+Math.sin(a2)*3);
+          octx.lineTo(sx+Math.cos(a2)*3,sy+TH/2-10);
+          octx.lineTo(sx+Math.cos(a2)*8,sy+TH/2-3);
+          octx.closePath();octx.fill();
+        }
+        break;}
+    }
+  });
+
+  // ---- the ladder down ----
+  if(caveLadder){
+    const [lsx,lsy]=w2s(caveLadder.x,caveLadder.y);
+    // a shaft cut through the floor
+    octx.fillStyle='#0a0c0e';
+    octx.beginPath();octx.ellipse(lsx,lsy+TH/2,20,10,0,0,7);octx.fill();
+    octx.fillStyle=PAL.dark;
+    octx.beginPath();octx.ellipse(lsx,lsy+TH/2-2,22,11,0,0,7);octx.fill();
+    octx.fillStyle='#07090a';
+    octx.beginPath();octx.ellipse(lsx,lsy+TH/2,17,8,0,0,7);octx.fill();
+    // rails and rungs disappearing into it
+    octx.fillStyle='#6a4e30';
+    octx.fillRect(lsx-7,lsy+TH/2-22,3,26); octx.fillRect(lsx+4,lsy+TH/2-22,3,26);
+    octx.fillStyle='#8a6a42';
+    for(let i=0;i<5;i++) octx.fillRect(lsx-7,lsy+TH/2-19+i*6,14,2);
+    octx.fillStyle='rgba(0,0,0,.5)';
+    for(let i=0;i<5;i++) octx.fillRect(lsx-7,lsy+TH/2-17+i*6,14,1);
+    const near=dist(caveLadder.x,caveLadder.y,I.px,I.py)<1.6;
+    octx.textAlign='center'; octx.font='bold 10px Courier New';
+    octx.fillStyle='#000';
+    octx.fillText(near?'E  DESCEND':'DOWN',lsx+1,lsy+TH/2-27);
+    octx.fillStyle=near?'#e2833a':'#8a949d';
+    octx.fillText(near?'E  DESCEND':'DOWN',lsx,lsy+TH/2-28);
+  }
   // depth-sorted contents
   const list=[];
   caveNodes.forEach(n=>list.push({d:n.x+n.y,f:()=>{
     const [sx,sy]=w2s(n.x,n.y);
     octx.fillStyle='rgba(0,0,0,.35)'; octx.beginPath(); octx.ellipse(sx,sy,15,7,0,0,7); octx.fill();
-    const c=n.kind==='stone'?['#6a7078','#4a5058','#3a4048']
+    const c=n.kind==='rubble'?['#5f656c','#3f454c','#333940']
+      :n.kind==='stone'?['#6a7078','#4a5058','#3a4048']
+      :n.kind==='coal'?['#3a3a40','#1e1e22','#2a2a30']
       :n.kind==='iron'?['#6a5a4a','#4a3c30','#3a2e24']
       :n.kind==='gem'?['#7a5a2a','#4a3618','#5f4720']:['#5a4a7a','#40305a','#302044'];
-    cube(sx,sy,15,13,c[0],c[2],c[1]);
-    if(n.kind==='iron'){ octx.fillStyle='#d08850'; octx.fillRect(sx-7,sy-9,4,4); octx.fillRect(sx+3,sy-5,4,4); }
-    if(n.kind==='crystal'){ octx.fillStyle='#b08fe8';
-      octx.beginPath();octx.moveTo(sx,sy-30);octx.lineTo(sx+6,sy-13);octx.lineTo(sx-6,sy-13);octx.closePath();octx.fill(); }
+    if(n.kind==='rubble'){
+      // a loose heap rather than a boulder
+      octx.fillStyle=c[0];
+      octx.beginPath();octx.ellipse(sx,sy-4,13,7,0,0,7);octx.fill();
+      octx.fillStyle=c[1];
+      octx.fillRect(sx-9,sy-8,7,5); octx.fillRect(sx+1,sy-10,6,6); octx.fillRect(sx-3,sy-5,7,4);
+      octx.fillStyle=c[0]; octx.fillRect(sx-9,sy-8,3,2); octx.fillRect(sx+1,sy-10,3,2);
+    }else{
+      cube(sx,sy,15,13,c[0],c[2],c[1]);
+      // a smaller boulder leaning on the big one
+      cube(sx-11,sy+3,7,7,c[0],c[2],c[1]);
+    }
+    if(n.kind==='coal'){
+      octx.fillStyle='#111114';
+      octx.fillRect(sx-8,sy-10,5,5); octx.fillRect(sx+2,sy-7,4,4); octx.fillRect(sx-2,sy-14,4,4);
+      octx.fillStyle='rgba(120,130,150,.35)'; octx.fillRect(sx-8,sy-10,2,2);
+    }
+    if(n.kind==='iron'){
+      octx.fillStyle='#d08850'; octx.fillRect(sx-7,sy-9,4,4); octx.fillRect(sx+3,sy-5,4,4);
+      octx.fillStyle='#e8a870'; octx.fillRect(sx-7,sy-9,2,2);
+      octx.fillStyle='#8a5a30'; octx.fillRect(sx-1,sy-13,3,3);
+    }
+    if(n.kind==='crystal'){
+      const gl2=.5+Math.sin(t*2.2+n.x)*.25;
+      octx.fillStyle='rgba(176,143,232,'+(gl2*.30).toFixed(2)+')';
+      octx.beginPath();octx.arc(sx,sy-18,22,0,7);octx.fill();
+      octx.fillStyle='#8f6fd0';
+      octx.beginPath();octx.moveTo(sx,sy-32);octx.lineTo(sx+7,sy-13);octx.lineTo(sx-7,sy-13);octx.closePath();octx.fill();
+      octx.fillStyle='#b08fe8';
+      octx.beginPath();octx.moveTo(sx-1,sy-30);octx.lineTo(sx+3,sy-13);octx.lineTo(sx-5,sy-13);octx.closePath();octx.fill();
+      octx.fillStyle='#d4b0ff';
+      octx.beginPath();octx.moveTo(sx+9,sy-24);octx.lineTo(sx+14,sy-11);octx.lineTo(sx+5,sy-11);octx.closePath();octx.fill();
+      octx.beginPath();octx.moveTo(sx-10,sy-21);octx.lineTo(sx-5,sy-11);octx.lineTo(sx-14,sy-11);octx.closePath();octx.fill();
+      octx.fillStyle='rgba(255,255,255,.6)'; octx.fillRect(sx-1,sy-27,2,7);
+    }
     if(n.kind==='gem'){
       const gl=.6+Math.sin(t*4+n.x)*.35;
+      octx.fillStyle='rgba(240,192,96,'+(gl*.22).toFixed(2)+')';
+      octx.beginPath();octx.arc(sx,sy-10,18,0,7);octx.fill();
       octx.globalAlpha=gl; octx.fillStyle='#f0c060';
-      octx.fillRect(sx-5,sy-16,5,5); octx.fillRect(sx+2,sy-11,4,4); octx.globalAlpha=1;
+      octx.fillRect(sx-5,sy-16,5,5); octx.fillRect(sx+2,sy-11,4,4); octx.fillRect(sx-8,sy-8,4,4);
+      octx.globalAlpha=1;
+      octx.fillStyle='rgba(255,240,200,.8)'; octx.fillRect(sx-5,sy-16,2,2);
     }
     if(n.hp<n.max) hpBar(sx,sy-34,n.hp/n.max);
   }}));
   caveMobs.forEach(m=>list.push({d:m.x+m.y+.01,f:()=>{
     const [sx,sy]=w2s(m.x,m.y);
-    octx.fillStyle='rgba(0,0,0,.3)'; octx.beginPath(); octx.ellipse(sx,sy,9,4,0,0,7); octx.fill();
+    if(!m.hidden){ octx.fillStyle='rgba(0,0,0,.3)';
+      octx.beginPath(); octx.ellipse(sx,sy,9,4,0,0,7); octx.fill(); }
+    const fc=Math.cos(Math.atan2(INT.py-m.y,INT.px-m.x))<0?-1:1;
     if(m.kind==='bat'){
-      const fl=Math.sin(m.z*3)*7, hy=sy-22+Math.sin(m.z)*4;
-      octx.fillStyle='#2a2430'; octx.fillRect(sx-4,hy,8,7);
-      octx.beginPath();octx.moveTo(sx-4,hy+2);octx.lineTo(sx-16,hy-fl);octx.lineTo(sx-5,hy+7);octx.closePath();octx.fill();
-      octx.beginPath();octx.moveTo(sx+4,hy+2);octx.lineTo(sx+16,hy-fl);octx.lineTo(sx+5,hy+7);octx.closePath();octx.fill();
-      octx.fillStyle='#c03030'; octx.fillRect(sx-3,hy+2,2,2); octx.fillRect(sx+1,hy+2,2,2);
-      hpBar(sx,hy-10,m.hp/m.max);
+      const fl=Math.sin(m.z*3)*8, hy=sy-24+Math.sin(m.z)*5;
+      // membranous wings with finger bones
+      octx.fillStyle='#241e2a';
+      octx.beginPath();octx.moveTo(sx-4,hy+2);octx.lineTo(sx-19,hy-fl);
+      octx.lineTo(sx-13,hy+4);octx.lineTo(sx-17,hy+7);octx.lineTo(sx-5,hy+8);octx.closePath();octx.fill();
+      octx.beginPath();octx.moveTo(sx+4,hy+2);octx.lineTo(sx+19,hy-fl);
+      octx.lineTo(sx+13,hy+4);octx.lineTo(sx+17,hy+7);octx.lineTo(sx+5,hy+8);octx.closePath();octx.fill();
+      octx.strokeStyle='#3c3348'; octx.lineWidth=1;
+      octx.beginPath();octx.moveTo(sx-4,hy+3);octx.lineTo(sx-16,hy-fl+2);octx.stroke();
+      octx.beginPath();octx.moveTo(sx+4,hy+3);octx.lineTo(sx+16,hy-fl+2);octx.stroke();
+      // body and ears
+      octx.fillStyle='#332b3c'; octx.fillRect(sx-4,hy,9,9);
+      octx.fillStyle='#251f2e'; octx.fillRect(sx-4,hy+6,9,3);
+      octx.fillStyle='#332b3c';
+      octx.beginPath();octx.moveTo(sx-4,hy);octx.lineTo(sx-1,hy);octx.lineTo(sx-4,hy-6);octx.closePath();octx.fill();
+      octx.beginPath();octx.moveTo(sx+2,hy);octx.lineTo(sx+5,hy);octx.lineTo(sx+5,hy-6);octx.closePath();octx.fill();
+      octx.fillStyle='#e04040'; octx.fillRect(sx-3,hy+2,2,2); octx.fillRect(sx+2,hy+2,2,2);
+      octx.fillStyle='#d8d0c0'; octx.fillRect(sx-2,hy+7,1,2); octx.fillRect(sx+1,hy+7,1,2);
+      hpBar(sx,hy-12,m.hp/m.max);
+    }else if(m.kind==='rat'){
+      const sc=Math.sin(m.z*4)*1.5;
+      octx.fillStyle='#4a4038';
+      // tail
+      octx.strokeStyle='#6a5a4c'; octx.lineWidth=2;
+      octx.beginPath();octx.moveTo(sx-fc*9,sy-5);
+      octx.quadraticCurveTo(sx-fc*20,sy-9+sc,sx-fc*22,sy-2);octx.stroke();
+      // body
+      octx.fillStyle='#584c42';
+      octx.beginPath();octx.ellipse(sx,sy-7,11,6,0,0,7);octx.fill();
+      octx.fillStyle='#6a5c50';
+      octx.beginPath();octx.ellipse(sx-fc*2,sy-9,8,4,0,0,7);octx.fill();
+      // legs
+      octx.fillStyle='#3e352e';
+      octx.fillRect(sx-6,sy-3+sc*.4,3,4); octx.fillRect(sx+3,sy-3-sc*.4,3,4);
+      // head with snout
+      octx.fillStyle='#584c42'; octx.fillRect(sx+fc*8-4,sy-13,9,8);
+      octx.beginPath();octx.moveTo(sx+fc*12,sy-11);octx.lineTo(sx+fc*18,sy-7);
+      octx.lineTo(sx+fc*12,sy-5);octx.closePath();octx.fill();
+      octx.fillStyle='#e8a0a8'; octx.fillRect(sx+fc*17-1,sy-8,2,2);
+      // ears
+      octx.fillStyle='#6a5c50';
+      octx.beginPath();octx.arc(sx+fc*7,sy-14,3.2,0,7);octx.fill();
+      octx.fillStyle='#c08a90';
+      octx.beginPath();octx.arc(sx+fc*7,sy-14,1.6,0,7);octx.fill();
+      octx.fillStyle='#e04040'; octx.fillRect(sx+fc*11,sy-11,2,2);
+      hpBar(sx,sy-22,m.hp/m.max);
+    }else if(m.kind==='spider'){
+      const step=Math.sin(m.z*3)*3;
+      // eight legs, jointed
+      octx.strokeStyle='#241c26'; octx.lineWidth=2;
+      for(let i=0;i<4;i++){
+        for(const s of [-1,1]){
+          const base=sy-11, spread=8+i*4;
+          const lift=(i%2?step:-step);
+          octx.beginPath();
+          octx.moveTo(sx+s*5,base);
+          octx.lineTo(sx+s*(spread+4),base-8-lift);
+          octx.lineTo(sx+s*(spread+9),base+5);
+          octx.stroke();
+        }
+      }
+      // abdomen and thorax
+      octx.fillStyle='#2e2434';
+      octx.beginPath();octx.ellipse(sx-fc*7,sy-13,10,8,0,0,7);octx.fill();
+      octx.fillStyle='#3d3144';
+      octx.beginPath();octx.ellipse(sx+fc*4,sy-12,7,6,0,0,7);octx.fill();
+      // markings
+      octx.fillStyle='#8a3050';
+      octx.beginPath();octx.moveTo(sx-fc*7,sy-19);octx.lineTo(sx-fc*4,sy-13);
+      octx.lineTo(sx-fc*7,sy-8);octx.lineTo(sx-fc*10,sy-13);octx.closePath();octx.fill();
+      // fangs and a cluster of eyes
+      octx.fillStyle='#d8d0c0';
+      octx.fillRect(sx+fc*9,sy-9,2,4); octx.fillRect(sx+fc*12,sy-9,2,4);
+      octx.fillStyle='#e04040';
+      octx.fillRect(sx+fc*6,sy-15,2,2); octx.fillRect(sx+fc*9,sy-15,2,2);
+      octx.fillRect(sx+fc*7,sy-12,2,2); octx.fillRect(sx+fc*10,sy-12,2,2);
+      hpBar(sx,sy-26,m.hp/m.max);
+    }else if(m.kind==='slime'){
+      const S=m.small?.62:1;
+      const squash=1+Math.sin(m.z*2.4)*.14, w=15*S*squash, h=12*S/squash;
+      const glow=.35+Math.sin(m.z*2)*.15;
+      octx.fillStyle='rgba(120,230,180,'+(glow*.30).toFixed(2)+')';
+      octx.beginPath();octx.arc(sx,sy-h*.7,w*2,0,7);octx.fill();
+      // body
+      octx.fillStyle='rgba(74,190,140,.78)';
+      octx.beginPath();
+      octx.moveTo(sx-w,sy);
+      octx.quadraticCurveTo(sx-w,sy-h*1.9,sx,sy-h*1.9);
+      octx.quadraticCurveTo(sx+w,sy-h*1.9,sx+w,sy);
+      octx.closePath();octx.fill();
+      octx.fillStyle='rgba(150,245,200,.55)';
+      octx.beginPath();octx.ellipse(sx-w*.3,sy-h*1.2,w*.35,h*.3,0,0,7);octx.fill();
+      // swallowed pebbles
+      octx.fillStyle='rgba(60,80,70,.75)';
+      octx.fillRect(sx+w*.2,sy-h*.7,3*S,3*S); octx.fillRect(sx-w*.45,sy-h*.45,2*S,2*S);
+      octx.fillStyle='#0e2018';
+      octx.fillRect(sx-4*S,sy-h*1.1,3*S,3*S); octx.fillRect(sx+2*S,sy-h*1.1,3*S,3*S);
+      hpBar(sx,sy-h*2.2-6,m.hp/m.max);
+    }else if(m.kind==='worm'){
+      // segmented body rearing out of the floor
+      const rear=Math.sin(m.z*1.3)*6;
+      octx.fillStyle='rgba(0,0,0,.35)';
+      octx.beginPath();octx.ellipse(sx,sy+2,20,8,0,0,7);octx.fill();
+      for(let i=5;i>=0;i--){
+        const yy=sy-6-i*7-rear*(i/5);
+        const w2=13-i*1.1;
+        octx.fillStyle=i%2?'#7a4a52':'#8a565e';
+        octx.beginPath();octx.ellipse(sx+fc*(i*1.5),yy,w2,7-i*.5,0,0,7);octx.fill();
+        octx.fillStyle='rgba(40,20,24,.35)';
+        octx.fillRect(sx+fc*(i*1.5)-w2,yy+2,w2*2,1);
+      }
+      const hy=sy-6-5*7-rear;
+      // maw: a ring of teeth
+      octx.fillStyle='#5e3138';
+      octx.beginPath();octx.ellipse(sx+fc*8,hy,11,10,0,0,7);octx.fill();
+      octx.fillStyle='#2a1014';
+      octx.beginPath();octx.ellipse(sx+fc*9,hy,7,6,0,0,7);octx.fill();
+      octx.fillStyle='#e8e0d0';
+      for(let i=0;i<8;i++){
+        const a2=i/8*Math.PI*2;
+        octx.beginPath();
+        octx.moveTo(sx+fc*9+Math.cos(a2)*7,hy+Math.sin(a2)*6);
+        octx.lineTo(sx+fc*9+Math.cos(a2+.35)*7,hy+Math.sin(a2+.35)*6);
+        octx.lineTo(sx+fc*9+Math.cos(a2+.17)*3,hy+Math.sin(a2+.17)*2.5);
+        octx.closePath();octx.fill();
+      }
+      hpBar(sx,hy-16,m.hp/m.max);
+    }else if(m.kind==='mimic'){
+      if(m.hidden){
+        // indistinguishable from the rubble around it, bar one detail
+        octx.fillStyle='#5f656c';
+        octx.beginPath();octx.ellipse(sx,sy-4,13,7,0,0,7);octx.fill();
+        octx.fillStyle='#3f454c';
+        octx.fillRect(sx-9,sy-8,7,5); octx.fillRect(sx+1,sy-10,6,6);
+        octx.fillStyle='#333940'; octx.fillRect(sx-3,sy-5,7,4);
+        if(Math.sin(t*2+m.z)>.93){ octx.fillStyle='#e04040';
+          octx.fillRect(sx-2,sy-6,2,2); octx.fillRect(sx+2,sy-6,2,2); }
+      }else{
+        const gape=6+Math.sin(m.z*4)*4;
+        octx.fillStyle='#4a5058';
+        octx.beginPath();octx.ellipse(sx,sy-6,15,9,0,0,7);octx.fill();
+        // the rock hinges open
+        octx.fillStyle='#5f666e';
+        octx.beginPath();octx.ellipse(sx,sy-12-gape,14,7,0,0,7);octx.fill();
+        octx.fillStyle='#1a0e10';
+        octx.fillRect(sx-12,sy-12-gape+4,24,gape+2);
+        octx.fillStyle='#e8e0d0';
+        for(let i=-3;i<=3;i++){
+          octx.beginPath();
+          octx.moveTo(sx+i*4-2,sy-12-gape+5);octx.lineTo(sx+i*4+2,sy-12-gape+5);
+          octx.lineTo(sx+i*4,sy-12-gape+11);octx.closePath();octx.fill();
+          octx.beginPath();
+          octx.moveTo(sx+i*4-2,sy-6);octx.lineTo(sx+i*4+2,sy-6);
+          octx.lineTo(sx+i*4,sy-11);octx.closePath();octx.fill();
+        }
+        octx.fillStyle='#e04040';
+        octx.fillRect(sx-7,sy-16-gape,3,3); octx.fillRect(sx+5,sy-16-gape,3,3);
+        // stubby legs
+        octx.fillStyle='#3a4048';
+        octx.fillRect(sx-10,sy-1,4,5); octx.fillRect(sx+6,sy-1,4,5);
+        hpBar(sx,sy-26-gape,m.hp/m.max);
+      }
     }else{
       const wob=Math.sin(m.z*2)*2;
       octx.fillStyle='#4a5a3a'; octx.beginPath(); octx.ellipse(sx,sy-8,12,7,0,0,7); octx.fill();
@@ -3045,15 +3689,72 @@ function renderCave(t){
   });
   // torchlight pooled around you
   const [lx,ly]=w2s(INT.px,INT.py);
-  const dark=octx.createRadialGradient(lx,ly,40,lx,ly,300);
-  dark.addColorStop(0,'rgba(0,0,0,0)'); dark.addColorStop(1,'rgba(0,0,0,.86)');
-  octx.fillStyle=dark; octx.fillRect(0,0,VW,VH);
-  const warm=octx.createRadialGradient(lx,ly,10,lx,ly,170);
-  warm.addColorStop(0,'rgba(226,150,80,.2)'); warm.addColorStop(1,'rgba(226,150,80,0)');
-  octx.fillStyle=warm; octx.fillRect(0,0,VW,VH);
+  /* Lighting is built on its own layer: start from the floor's darkness,
+     then punch holes for the lantern, the wall torches and anything down
+     here that glows. Without this the detail is all there and invisible. */
+  const edge=Math.min(.74,.50+(I.floor-1)*.04);
+  lctx.setTransform(1/pixel,0,0,1/pixel,0,0);
+  lctx.clearRect(0,0,VW,VH);
+  lctx.fillStyle='rgba(3,5,7,'+edge.toFixed(3)+')';
+  lctx.fillRect(0,0,VW,VH);
+  lctx.globalCompositeOperation='destination-out';
+  if(!lightSpr) bakeLightSpr();
+  const punch=(px,py,r,str)=>{
+    lctx.globalAlpha=str;
+    lctx.drawImage(lightSpr,px-r,py-r,r*2,r*2);
+    lctx.globalAlpha=1;
+  };
+  // your lantern
+  punch(lx,ly,Math.max(300,Math.min(I.W,26)*26),1);
+  // pit-prop torches burning on the walls
+  const torchPts=[];
+  caveDeco.forEach(dc=>{
+    if(dc.kind!=='torch') return;
+    const [tx3,ty3]=w2s(dc.x,dc.y);
+    torchPts.push([tx3,ty3-16]);
+    punch(tx3,ty3-16,150+Math.sin(t*7+dc.z)*10,.60);
+  });
+  // geodes, glowing shrooms and crystal veins give off their own light
+  caveDeco.forEach(dc=>{
+    if(dc.kind==='geode') { const [gx,gy]=w2s(dc.x,dc.y); punch(gx,gy-8,74,.7); }
+    else if(dc.kind==='shroom'){ const [gx,gy]=w2s(dc.x,dc.y); punch(gx,gy-6,48,.5); }
+  });
+  caveNodes.forEach(n=>{
+    if(n.kind!=='crystal'&&n.kind!=='gem') return;
+    const [nx3,ny3]=w2s(n.x,n.y);
+    punch(nx3,ny3-14,n.kind==='crystal'?86:66,.68);
+  });
+  caveMobs.forEach(m=>{
+    if(m.kind==='slime'&&!m.dead){ const [mx3,my3]=w2s(m.x,m.y); punch(mx3,my3-8,70,.6); }
+  });
+  lctx.globalCompositeOperation='source-over';
+  octx.setTransform(1,0,0,1,0,0);
+  octx.drawImage(lightC,0,0);
+  octx.setTransform(1/pixel,0,0,1/pixel,0,0);
+  // warm cast from the lantern and each torch, on top of the darkness
+  if(!warmSpr) bakeWarmSpr();
+  octx.globalAlpha=.15;
+  octx.drawImage(warmSpr,lx-240,ly-240,480,480);
+  octx.globalAlpha=.20;
+  torchPts.forEach(pt=>octx.drawImage(warmSpr,pt[0]-110,pt[1]-110,220,220));
+  octx.globalAlpha=1;
+  // floor marker, under the header line
+  octx.textAlign='center'; octx.font='bold 13px Courier New';
+  octx.fillStyle='#000'; octx.fillText('FLOOR '+I.floor+' / '+I.floors,VW/2+1,47);
+  octx.fillStyle=I.floor>=I.floors?'#b08fe8':'#c9a227';
+  octx.fillText('FLOOR '+I.floor+' / '+I.floors,VW/2,46);
+  if(caveMobs.length===0&&caveLadder){
+    octx.font='bold 10px Courier New';
+    octx.fillStyle='#000'; octx.fillText('THE FLOOR IS CLEAR — TAKE THE LADDER DOWN',VW/2+1,62);
+    octx.fillStyle='#9fd08f'; octx.fillText('THE FLOOR IS CLEAR — TAKE THE LADDER DOWN',VW/2,61);
+  }else if(caveMobs.length){
+    octx.font='bold 10px Courier New';
+    octx.fillStyle='#000'; octx.fillText(caveMobs.length+' STILL MOVING DOWN HERE',VW/2+1,62);
+    octx.fillStyle='#e07060'; octx.fillText(caveMobs.length+' STILL MOVING DOWN HERE',VW/2,61);
+  }
   octx.textAlign='center'; octx.font='bold 12px Courier New';
   octx.fillStyle='#8a8578';
-  octx.fillText('CAVE — DEPTH '+I.depth+'  ·  '+caveNodes.length+' VEINS  ·  LMB TO MINE / FIGHT',VW/2,26);
+  octx.fillText('THE DEEP MINE  ·  '+caveNodes.length+' VEINS  ·  LMB TO MINE / FIGHT',VW/2,26);
   cam.x=ocx; cam.y=ocy;
 }
 function renderInterior(t){
@@ -3314,7 +4015,7 @@ function respawn(){
   for(const k in P.res){ const n=Math.floor((P.res[k]||0)/2); if(n>0){P.res[k]-=n; lost+=n;} }
   P.x=rp.x; P.y=rp.y;
   P.hp=Math.round(P.maxhp*.6); P.mana=P.maxmana*.5; P.food=Math.max(P.food,45);
-  P.shield=0; P.shieldT=0; P.sail=false; P.sailTier=0; P.mount=null; P.fishing=null; INT=null;
+  P.shield=0; P.shieldT=0; P.sail=false; P.sailTier=0; P.mount=null; P.fishing=null; INT=null; caveDeco=[]; caveLadder=null;
   enemies.forEach(e=>{ if(!e.dead&&dist(e.x,e.y,rp.x,rp.y)<12&&!e.raider&&e.kind!=='sking'&&e.kind!=='sorc') e.dead=true; });
   msg('YOU FELL — you wake at '+(P.spawnName||'the village fire')+'.','bad');
   if(lost>0) msg('Half of what you carried is lost to the gloom.','warn');
@@ -3531,6 +4232,10 @@ function eatFood(){
   refreshRes(); refreshBars();
 }
 function doInteract(){
+  if(INT&&INT.cave){
+    if(caveLadder&&dist(caveLadder.x,caveLadder.y,INT.px,INT.py)<1.6) caveDescend();
+    return;
+  }
   if(P.fishing){ cancelFishing(); return; }
   // aboard a ship, E always prefers stepping ashore; Q casts the line instead
   if(P.sail){
@@ -4658,7 +5363,43 @@ function weatherFX(t,dt){
 
 /* ---------- day / night / raids ---------- */
 const DAY_LEN=150, NIGHT_LEN=80;
-function dayStart(){ dayNum++; phase='DAY';
+/* The isles heal themselves. Each dawn a little green comes back to open
+   ground: saplings take root well away from anything built, and picked
+   bushes fruit again. Nothing spawns on top of your village. */
+function regrow(){
+  let planted=0, fruited=0;
+  // bushes come back into berry first - cheap and immediate
+  objs.forEach(o=>{
+    if(o.t==='bush'&&o.berries<=0&&Math.random()<.34){ o.berries=irnd(2,3); fruited++; }
+  });
+  // then a few saplings in genuinely open grass
+  const want=irnd(2,5);
+  for(let tr=0;tr<420&&planted<want;tr++){
+    const x=irnd(3,MAP-4), y=irnd(3,MAP-4);
+    const tt=tiles[idx(x,y)];
+    if(tt!==2&&tt!==3) continue;                       // grass and gloomgrass only
+    if(objs.has(x+','+y)) continue;
+    if(dist(x,y,village.x,village.y)<13) continue;      // never in the village
+    if(dist(x+.5,y+.5,P.x,P.y)<7) continue;             // not under your feet
+    let crowded=false, nearBuilt=false;
+    for(let dy=-2;dy<=2&&!nearBuilt;dy++)for(let dx=-2;dx<=2;dx++){
+      const o2=objs.get((x+dx)+','+(y+dy));
+      if(!o2) continue;
+      if(o2.t==='tree'||o2.t==='bush'){ if(Math.abs(dx)<2&&Math.abs(dy)<2) crowded=true; }
+      else if(o2.t!=='blk'){ nearBuilt=true; break; }   // leave room around anything built
+    }
+    if(crowded||nearBuilt) continue;
+    if(Math.random()<.28){
+      objs.set(x+','+y,OB('bush',x,y,20,{berries:irnd(1,2)}));
+    }else{
+      objs.set(x+','+y,OB('tree',x,y,46,{dark:tt===3}));
+    }
+    planted++;
+  }
+  if(planted+fruited>0&&Math.random()<.5)
+    msg('The isles green over a little in the night.','good');
+}
+function dayStart(){ dayNum++; phase='DAY'; regrow();
   livTick(45); document.getElementById('dayNum').textContent=dayNum;
   rollWeather(); restockTrades();
   if(document.getElementById('tradePanel').style.display==='block') refreshTrade();
@@ -4683,8 +5424,8 @@ function nightStart(){
   phase='NIGHT';
   livTick(45);
   for(let i=0;i<5+Math.min(6,dayNum);i++) spawnAmbient();
-  // raiders only come for the village, and only if you are there to defend it
-  const atHome=!INT&&dist(P.x,P.y,village.x,village.y)<42;
+  // raiders come for the island you are standing on, and only if it is yours
+  const atHome=!INT&&onDefendedIsle();
   if(dayNum>=4&&dayNum%3===0&&villagers.length>0&&atHome){ startRaid(); }
   else if(dayNum>=4&&dayNum%3===0&&villagers.length>0&&!atHome)
     msg('Far from the village. Whatever moved in the dark tonight, it was not for you.','warn');
@@ -4698,24 +5439,79 @@ function startRaid(){
   msg('ORC RAID — DEFEND THE VILLAGE!','bad'); sfx(100,.6,'sawtooth',.2,-30);
   const count=Math.min(9,3+Math.floor(dayNum/3)), brutes=Math.min(2,Math.floor(dayNum/6));
   const ang=rnd(Math.PI*2);
+  // they land on whichever of your islands you are actually standing on
+  const isle=isleAt(P.x,P.y);
+  const cx=isleAt(village.x,village.y)===isle?village.x:P.x;
+  const cy=isleAt(village.x,village.y)===isle?village.y:P.y;
   for(let i=0;i<count+brutes;i++){
-    const a=ang+rnd(-.7,.7), d=rnd(20,28);
-    const spot=landNear(village.x+Math.cos(a)*d, village.y+Math.sin(a)*d);
+    const a=ang+rnd(-.7,.7), d=rnd(16,26);
+    const spot=landNear(cx+Math.cos(a)*d, cy+Math.sin(a)*d, isle);
     if(!spot) continue;                       // no dry ground that way, no raider
     spawnEnemy(i<brutes?'brute':(i%4===3?'gob':'orc'),spot[0],spot[1],{raider:true});
     raid.total++;
   }
   if(raid.total===0){ raid=null; document.getElementById('raidBanner').style.display='none'; }
 }
-/* Walk outward from a point until we find dry, walkable ground. Raiders wade
-   ashore from the treeline, not out of the middle of the sea. */
-function landNear(x,y){
-  if(inMap(~~x,~~y)&&canWalk(x,y)&&tiles[idx(~~x,~~y)]>0) return [x,y];
-  for(let r=1;r<=14;r++){
-    for(let k=0;k<12;k++){
+/* Which land mass are you on? Flood-filled once and cached, so raiders can be
+   told to arrive on YOUR island rather than the one across the water. */
+let isleMap=null, isleMapDirty=true;
+function buildIsleMap(){
+  isleMap=new Int16Array(MAP*MAP).fill(-1);
+  let id=0;
+  const stack=[];
+  for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
+    if(tiles[idx(x,y)]===0||isleMap[idx(x,y)]>=0) continue;
+    stack.length=0; stack.push(x,y); isleMap[idx(x,y)]=id;
+    while(stack.length){
+      const cy=stack.pop(), cx=stack.pop();
+      for(let k=0;k<4;k++){
+        const nx=cx+(k===0?1:k===1?-1:0), ny=cy+(k===2?1:k===3?-1:0);
+        if(nx<0||ny<0||nx>=MAP||ny>=MAP) continue;
+        if(tiles[idx(nx,ny)]===0||isleMap[idx(nx,ny)]>=0) continue;
+        isleMap[idx(nx,ny)]=id; stack.push(nx,ny);
+      }
+    }
+    id++;
+  }
+  isleMapDirty=false;
+}
+function isleAt(x,y){
+  if(isleMapDirty||!isleMap) buildIsleMap();
+  const ix=~~x, iy=~~y;
+  if(!inMap(ix,iy)) return -1;
+  return isleMap[idx(ix,iy)];
+}
+/* You are defended here if this island holds your village, a claim of yours,
+   or a home you built for a settler. Standing on the next island over does
+   not summon a raid. */
+function onDefendedIsle(){
+  const mine=isleAt(P.x,P.y);
+  if(mine<0) return false;
+  if(isleAt(village.x,village.y)===mine) return true;
+  let owned=false;
+  // only things YOU put down count. A hamlet you have not claimed is not
+  // yours, and neither is somebody else's castle keep.
+  objs.forEach(o=>{
+    if(owned) return;
+    const isMine=(o.t==='claim'&&o.claimed)||(o.t==='vhome'&&o.mine!==false)
+      ||((o.t==='keep'||o.t==='castle')&&o.mine===true);
+    if(!isMine) return;
+    if(isleAt(o.x,o.y)===mine) owned=true;
+  });
+  return owned;
+}
+/* Walk outward from a point until we find dry, walkable ground ON THE SAME
+   ISLAND as the player. Raiders wade ashore from the treeline, not out of the
+   middle of the sea, and not from across the channel. */
+function landNear(x,y,isle){
+  const ok=(px,py)=>canWalk(px,py)&&tiles[idx(~~px,~~py)]>0
+    &&(isle===undefined||isleAt(px,py)===isle);
+  if(inMap(~~x,~~y)&&ok(x,y)) return [x,y];
+  for(let r=1;r<=18;r++){
+    for(let k=0;k<14;k++){
       const a=rnd(Math.PI*2);
       const nx=clamp(x+Math.cos(a)*r,3,MAP-3), ny=clamp(y+Math.sin(a)*r,3,MAP-3);
-      if(canWalk(nx,ny)&&tiles[idx(~~nx,~~ny)]>0) return [nx,ny];
+      if(ok(nx,ny)) return [nx,ny];
     }
   }
   return null;
@@ -7237,7 +8033,31 @@ function cube(sx,sy,w,h,top,left,right){ // simple iso cube: sy is base center
 }
 /* One soft shadow sprite, baked once and stretched per object. Cheaper than
    building a gradient every call and it reads far better than a flat ellipse. */
-let shadowSpr=null;
+let shadowSpr=null, lightSpr=null, warmSpr=null;
+/* Cave lighting used to build a fresh gradient for every torch, geode and
+   crystal vein on every single frame. These two are baked once and simply
+   stretched wherever a light is needed. */
+function bakeLightSpr(){
+  const S=128, c=document.createElement('canvas'); c.width=S; c.height=S;
+  const g=c.getContext('2d');
+  const gr=g.createRadialGradient(S/2,S/2,S*.08,S/2,S/2,S/2);
+  gr.addColorStop(0,'rgba(0,0,0,1)');
+  gr.addColorStop(.55,'rgba(0,0,0,.60)');
+  gr.addColorStop(.82,'rgba(0,0,0,.19)');
+  gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr; g.fillRect(0,0,S,S);
+  lightSpr=c;
+}
+function bakeWarmSpr(){
+  const S=128, c=document.createElement('canvas'); c.width=S; c.height=S;
+  const g=c.getContext('2d');
+  const gr=g.createRadialGradient(S/2,S/2,2,S/2,S/2,S/2);
+  gr.addColorStop(0,'rgba(232,150,64,1)');
+  gr.addColorStop(.5,'rgba(232,150,64,.40)');
+  gr.addColorStop(1,'rgba(232,150,64,0)');
+  g.fillStyle=gr; g.fillRect(0,0,S,S);
+  warmSpr=c;
+}
 function bakeShadow(){
   const S=64; const c=document.createElement('canvas'); c.width=S; c.height=S;
   const g=c.getContext('2d');
