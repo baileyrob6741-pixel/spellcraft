@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SPELLCRAFT — Dark Fantasy Survival</title>
+<title>DRAWN TOGETHER — Dark Fantasy Survival</title>
 <style>
   :root{
     --ink:#0c0f0e; --panel:#14181a; --panel2:#1c2124; --line:#2e3538;
@@ -222,6 +222,19 @@
     max-height:68vh;overflow-y:auto;padding:0 4px}
   #custLeft{flex:0 0 auto;text-align:center}
   #custRight{flex:0 0 auto;text-align:left;width:264px}
+  /* the duplicate rune card, in the same deck's clothing */
+  .dupCard{position:relative;width:150px;margin:12px auto 0;padding:10px 8px 12px;text-align:center;
+    background:linear-gradient(172deg,#f6efdc 0%,#eee4cb 46%,#ddd0b2 100%);
+    border:1px solid #8a7a55;border-radius:7px;color:#241d14;
+    box-shadow:0 4px 0 rgba(0,0,0,.5), 0 0 16px rgba(176,111,224,.35);
+    animation:dupPulse 2.2s ease-in-out infinite}
+  @keyframes dupPulse{50%{box-shadow:0 4px 0 rgba(0,0,0,.5), 0 0 26px rgba(176,111,224,.6)}}
+  .dupCard .dupBadge{font-size:8px;letter-spacing:2px;font-weight:bold;color:#5a2a80;
+    background:rgba(176,111,224,.18);border:1px solid rgba(90,42,128,.35);
+    border-radius:3px;padding:2px 0;margin-bottom:8px}
+  .dupCard .art{height:56px;border:1px solid rgba(90,72,44,.55);border-radius:2px;margin-bottom:6px}
+  .dupCard b{display:block;font-size:11px;letter-spacing:1px}
+  .dupCard span{display:block;font-size:9px;opacity:.7;margin-top:3px;line-height:1.35}
   .swRow{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-start;margin:2px 0 8px}
   .sw{width:20px;height:20px;border:2px solid #000;cursor:pointer;box-shadow:0 2px 0 #000}
   .sw:hover{transform:scale(1.12)}
@@ -247,8 +260,10 @@
   #shroud h1 span{background:linear-gradient(180deg,#ffd47e 0%,#f08f28 46%,#c44c18 100%);
     -webkit-background-clip:text;background-clip:text;color:transparent;
     filter:drop-shadow(0 3px 0 #5a2410) drop-shadow(0 5px 0 #2a1208)}
+  #titleWord{line-height:.94;font-size:40px;letter-spacing:9px}
+  #titleWord span{display:block;font-size:33px;letter-spacing:11px}
   #plaque{position:relative;background:linear-gradient(180deg,#2b3038 0%,#191d23 62%,#131720 100%);
-    border:4px solid #3d444e;padding:30px 56px 22px;margin-top:24px;
+    border:4px solid #3d444e;padding:26px 52px 20px;margin-top:20px;
     box-shadow:0 8px 0 #0a0d12, inset 0 0 0 2px #10141a, inset 0 3px 14px rgba(255,255,255,.05);
     clip-path:polygon(3% 0,97% 0,100% 20%,100% 80%,97% 100%,3% 100%,0 80%,0 20%)}
   #plaque::before{content:'';position:absolute;top:-32px;left:50%;transform:translateX(-50%);
@@ -385,6 +400,19 @@
   <div id="chatActions"></div>
 </div>
 
+<div class="panel" id="dupPanel" style="width:330px">
+  <button class="closeX" onclick="togglePanel('dupPanel')">✕</button>
+  <h2>DUPLICATE RUNE</h2>
+  <div class="sub">A rune you already carry. It need not go to waste.</div>
+  <div id="dupBody"></div>
+</div>
+
+<div class="panel" id="guardPanel" style="width:420px">
+  <button class="closeX" onclick="togglePanel('guardPanel')">✕</button>
+  <h2>YOUR GUARDS</h2>
+  <div id="guardBody"></div>
+</div>
+
 <div class="panel" id="chartPanel" style="width:520px">
   <button class="closeX" onclick="togglePanel('chartPanel')">✕</button>
   <h2>SEA CHART</h2>
@@ -466,7 +494,7 @@
 
 <div id="shroud">
   <div id="titleBox">
-    <div id="plaque"><h1>SPELL<span>CRAFT</span></h1><div id="runeBar"></div></div>
+    <div id="plaque"><h1 id="titleWord">DRAWN<br><span>TOGETHER</span></h1><div id="runeBar"></div></div>
     <div class="tag">A DARK FANTASY SURVIVAL</div>
     <div class="ctl">
       <b>WASD</b> move &nbsp; <b>MOUSE</b> aim &nbsp; <b>LMB</b> swing / chop / mine &nbsp; <b>1–5</b> cast spells<br>
@@ -485,7 +513,7 @@
     <button class="sqBtn" style="margin-top:12px;padding:9px 20px;font-size:12px" onclick="titleHelp()">📖 HOW TO PLAY</button>
   </div>
   <div id="custBox" style="display:none">
-    <h1>FORGE YOUR <span>SPELLWRIGHT</span></h1>
+    <h1>FORGE YOUR <span>WANDERER</span></h1>
     <div class="tag" style="margin-bottom:8px;font-size:9px">THE GLOOM AWAITS ITS CHALLENGER</div>
     <div id="custCols">
       <div id="custLeft">
@@ -1544,7 +1572,7 @@ window.VillagerVoiceCall = VillagerVoiceCall;
 
 <script>
 /* =============================================================
-   SPELLCRAFT — isometric dark-fantasy survival
+   DRAWN TOGETHER — isometric dark-fantasy survival
    ============================================================= */
 "use strict";
 const MAP = 930;                  // roughly fifteen times the area of the old 240
@@ -1835,6 +1863,34 @@ let goodCastle={x:0,y:0}, evilCastle={x:0,y:0};
 let hamlets=[];
 let eggObtained=false;
 
+/* How many tiles from open water each sand tile sits. Filled once after the
+   coast is carved, and used to run the beach from wet ochre at the waterline
+   up to pale dry sand inland. */
+let shoreDist=null;
+function buildShoreDist(){
+  shoreDist=new Uint8Array(MAP*MAP).fill(255);
+  const qx=[], qy=[];
+  for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
+    if(tiles[idx(x,y)]!==0) continue;
+    // every water tile is distance zero; walk outward from there
+    for(let k=0;k<4;k++){
+      const nx=x+(k===0?1:k===1?-1:0), ny=y+(k===2?1:k===3?-1:0);
+      if(tiles[idx(nx,ny)]===1&&shoreDist[idx(nx,ny)]===255){
+        shoreDist[idx(nx,ny)]=1; qx.push(nx); qy.push(ny);
+      }
+    }
+  }
+  for(let i=0;i<qx.length;i++){
+    const x=qx[i], y=qy[i], d=shoreDist[idx(x,y)];
+    if(d>=9) continue;
+    for(let k=0;k<4;k++){
+      const nx=x+(k===0?1:k===1?-1:0), ny=y+(k===2?1:k===3?-1:0);
+      if(tiles[idx(nx,ny)]===1&&shoreDist[idx(nx,ny)]===255){
+        shoreDist[idx(nx,ny)]=d+1; qx.push(nx); qy.push(ny);
+      }
+    }
+  }
+}
 function genWorld(){
   tiles=new Uint8Array(MAP*MAP); objs=new Map(); isleMapDirty=true;
   const n1=genNoise(), n2=genNoise();
@@ -1967,6 +2023,7 @@ function genWorld(){
   /* Scatter pass. This used to test every tile against every island, which
      was fine for a small map and hopeless for this one. The two things it
      needs to know are painted into a mask first, so the pass is flat. */
+  buildShoreDist();                  // the beach needs to know where the sea is
   const nForest=genNoise();          // where the woods thicken
   const emptyMask=new Uint8Array(MAP*MAP);
   isles.forEach(s=>{
@@ -1980,7 +2037,7 @@ function genWorld(){
   // scatter objects
   for(let y=2;y<MAP-2;y++)for(let x=2;x<MAP-2;x++){
     const t=tiles[idx(x,y)];
-    if(t<2) continue;
+    if(t<1) continue;                              // sand is dressed too now, sea is not
     if(dist(x,y,village.x,village.y)<9) continue;
     if(dist(x,y,goodCastle.x,goodCastle.y)<8||dist(x,y,evilCastle.x,evilCastle.y)<8) continue;
     const hdx=x-home.x, hdy=y-home.y;
@@ -1993,7 +2050,20 @@ function genWorld(){
        stands with clearings between them instead of an even sprinkle. */
     const fd=nForest[idx(x,y)];
     const clump=fd>.62?2.6:fd>.5?1.5:fd>.38?.7:.18;
-    if(t===2){ // grasslands
+    if(t===1){ // the shore
+      // only dress sand that actually meets the sea
+      // dress the whole width of the beach, not just the tiles touching water
+      const sd2=shoreDist?shoreDist[idx(x,y)]:255;
+      if(sd2<255&&sd2<=7&&r<.085){
+        // driftwood and shells wash up near the water; casks, crates, banners
+        // and mooring posts sit further up where the tide will not take them
+        const wet=sd2<=2;
+        const v2=wet?pick([5,5,5,0,4,7,4])          // shells, driftwood, grass, stones
+                   :pick([4,4,7,7,0,1,2,6,3]);       // grass and stones mostly, the odd cask or post
+        objs.set(k,OB('beach',x,y,1,{v:v2,seedv:(x*73856093^y*19349663)>>>0}));
+      }
+    }
+    else if(t===2){ // grasslands
       if(r<.055*clump){
         const nearSand=(inMap(x+1,y)&&tiles[idx(x+1,y)]===1)||(inMap(x-1,y)&&tiles[idx(x-1,y)]===1)
           ||(inMap(x,y+1)&&tiles[idx(x,y+1)]===1)||(inMap(x,y-1)&&tiles[idx(x,y-1)]===1);
@@ -2925,109 +2995,173 @@ function drawDragon(pt,t){
   shadow(sx,syG,13*S);
   const flap=Math.sin(t*(ridden?12:6))*9*S;
   const glow=.55+Math.sin(t*3.4)*.25;
-  // membranous wings: ribbed, with a lighter membrane between the fingers
+
+  /* ------------------------------------------------------------------
+     DIRECTIONAL FACING
+     Rather than eight fixed sprites, the body is assembled around a
+     heading. The world angle is projected into this view, giving a
+     left/right lean and a toward/away lean, and every part is placed
+     from those two numbers - so it reads correctly from any angle,
+     including the four diagonals.
+  ------------------------------------------------------------------ */
+  const ang=ridden?P.face:(pt.dir||0);
+  let dx=(Math.cos(ang)-Math.sin(ang));
+  let dy=(Math.cos(ang)+Math.sin(ang))*.5;
+  const dl=Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
+  const side=dx;                     // -1 facing left, +1 facing right
+  const toward=dy;                   // +1 head toward us, -1 walking away
+  const facing=toward>.35, away=toward<-.35;
+  const prof=1-Math.abs(toward);     // 1 fully side-on, 0 head-on
+  const fl=side>=0?1:-1;
+
+  const HX=dx*12*S, HY=dy*6*S;       // where the head sits, tight to the shoulders
+  const TX=-dx*22*S, TY=-dy*11*S;    // and the tail, opposite
+
+  // ---- tail, drawn first when it points toward us so the body overlaps ----
+  const drawTail=()=>{
+    octx.strokeStyle='#20362a'; octx.lineWidth=4*S; octx.lineCap='round';
+    octx.beginPath();
+    octx.moveTo(sx-dx*7*S,by-dy*3*S+3*S);
+    octx.quadraticCurveTo(sx+TX*.6+Math.sin(t*2.6)*4*S,by+TY*.6+7*S,sx+TX,by+TY+2*S);
+    octx.stroke(); octx.lineCap='butt';
+    octx.fillStyle='#31543a';
+    for(let k=0;k<4;k++){
+      const q=k/4, tx4=sx-dx*(8+q*16)*S, ty4=by-dy*(4+q*8)*S+(4+Math.sin(t*2.6)*2)*S+q*3*S;
+      octx.beginPath();octx.moveTo(tx4-1.5*S,ty4);octx.lineTo(tx4+1.5*S,ty4);
+      octx.lineTo(tx4,ty4-4*S);octx.closePath();octx.fill();
+    }
+    octx.fillStyle='#e2833a';                       // spaded tip
+    octx.beginPath();
+    octx.moveTo(sx+TX,by+TY+2*S); octx.lineTo(sx+TX-dx*7*S,by+TY-dy*4*S-2*S);
+    octx.lineTo(sx+TX-dx*5*S+3*S,by+TY-dy*3*S+4*S); octx.closePath(); octx.fill();
+  };
+  // ---- one wing. Spread wide when seen head-on or from behind ----
   const wing=dir=>{
-    const wx=sx+dir*7*S, tipx=sx+dir*30*S, tipy=by-16*S-flap;
+    const spread=(.45+(1-prof)*.75);
+    const px=-dy*dir, py=dx*dir*.7;                 // perpendicular to the heading
+    const rootX=sx+px*7*S, rootY=by+py*7*S-2*S;
+    const tipX=sx+px*30*S*spread+dir*2*S, tipY=by+py*22*S*spread-16*S-flap;
     octx.fillStyle='#4a2f58';
     octx.beginPath();
-    octx.moveTo(wx,by-2*S);
-    octx.quadraticCurveTo(sx+dir*20*S,by-22*S-flap, tipx,tipy);
-    octx.quadraticCurveTo(sx+dir*22*S,by-2*S-flap*.4, sx+dir*17*S,by+6*S);
-    octx.quadraticCurveTo(sx+dir*11*S,by+5*S, wx,by+2*S);
+    octx.moveTo(rootX,rootY);
+    octx.quadraticCurveTo(sx+px*20*S*spread,by+py*14*S-24*S-flap,tipX,tipY);
+    octx.quadraticCurveTo(sx+px*22*S*spread,by+py*16*S-2*S-flap*.4,sx+px*15*S*spread,by+py*12*S+6*S);
+    octx.quadraticCurveTo(sx+px*10*S,by+py*8*S+5*S,rootX,rootY+3*S);
     octx.closePath(); octx.fill();
     octx.fillStyle='#5d3a6d';
     octx.beginPath();
-    octx.moveTo(wx,by-1*S);
-    octx.quadraticCurveTo(sx+dir*18*S,by-17*S-flap, tipx-dir*3*S,tipy+3*S);
-    octx.quadraticCurveTo(sx+dir*16*S,by-4*S-flap*.4, wx,by+1*S);
+    octx.moveTo(rootX,rootY);
+    octx.quadraticCurveTo(sx+px*17*S*spread,by+py*12*S-18*S-flap,tipX-px*3*S,tipY+3*S);
+    octx.quadraticCurveTo(sx+px*14*S*spread,by+py*10*S-4*S,rootX,rootY+2*S);
     octx.closePath(); octx.fill();
-    // finger bones
     octx.strokeStyle='#2e1c38'; octx.lineWidth=1.4*S;
     for(let k=0;k<3;k++){
-      octx.beginPath(); octx.moveTo(wx,by);
-      octx.lineTo(sx+dir*(16+k*5)*S, by-(12-k*5)*S-flap*(1-k*.2));
+      octx.beginPath(); octx.moveTo(rootX,rootY);
+      octx.lineTo(sx+px*(15+k*5)*S*spread,by+py*(11+k*3)*S-(12-k*5)*S-flap*(1-k*.2));
       octx.stroke();
     }
-    // leading claw
     octx.fillStyle='#d8cfae';
-    octx.beginPath();octx.moveTo(tipx,tipy);octx.lineTo(tipx+dir*4*S,tipy-2*S);
-    octx.lineTo(tipx-dir*1*S,tipy+3*S);octx.closePath();octx.fill();
+    octx.beginPath();octx.moveTo(tipX,tipY);octx.lineTo(tipX+px*4*S,tipY-2*S);
+    octx.lineTo(tipX-px*1*S,tipY+3*S);octx.closePath();octx.fill();
   };
-  wing(-1); wing(1);
-  // long tail with a spaded tip and spines
-  octx.strokeStyle='#20362a'; octx.lineWidth=4*S; octx.lineCap='round';
-  octx.beginPath();
-  octx.moveTo(sx-9*S,by+3*S);
-  octx.quadraticCurveTo(sx-22*S,by+10*S+Math.sin(t*2.6)*3*S,sx-31*S,by+1*S);
-  octx.stroke(); octx.lineCap='butt';
-  octx.fillStyle='#31543a';
-  for(let k=0;k<4;k++){
-    const q=k/4, tx4=sx-(10+q*20)*S, ty4=by+(4+Math.sin(t*2.6)*2)*S+q*3*S;
-    octx.beginPath();octx.moveTo(tx4-1.5*S,ty4);octx.lineTo(tx4+1.5*S,ty4);
-    octx.lineTo(tx4,ty4-4*S);octx.closePath();octx.fill();
-  }
-  octx.fillStyle='#e2833a';
-  octx.beginPath();octx.moveTo(sx-31*S,by+1*S);octx.lineTo(sx-38*S,by-3*S);
-  octx.lineTo(sx-36*S,by+4*S);octx.closePath();octx.fill();
-  // haunches and clawed feet
-  octx.fillStyle='#20362a';
-  octx.beginPath(); octx.ellipse(sx-3*S,by+6*S,5*S,4*S,0,0,7); octx.fill();
-  octx.fillStyle='#1a2c22';
-  octx.fillRect(sx-6*S,by+8*S,3*S,4*S); octx.fillRect(sx+1*S,by+8*S,3*S,4*S);
-  octx.fillStyle='#d8cfae';
-  octx.fillRect(sx-7*S,by+11*S,5*S,1.4*S); octx.fillRect(sx,by+11*S,5*S,1.4*S);
-  // body: scaled belly, ridged back
-  octx.fillStyle='#26402e'; octx.beginPath(); octx.ellipse(sx,by,12*S,8.5*S,0,0,7); octx.fill();
-  octx.fillStyle='#31543a'; octx.beginPath(); octx.ellipse(sx-1*S,by-2.5*S,8*S,5.5*S,0,0,7); octx.fill();
-  octx.fillStyle='#3f6a48';
-  for(let k=-2;k<=2;k++){
-    octx.beginPath(); octx.ellipse(sx+k*3.4*S,by-4*S,2.2*S,1.5*S,0,0,7); octx.fill();
-  }
-  octx.fillStyle='#c9a86a';
-  for(let k=-1;k<=1;k++) octx.fillRect(sx+k*3.4*S-1.4*S,by+3*S,2.8*S,1.6*S);
-  // dorsal spines running up to the skull
-  octx.fillStyle='#1a2c22';
-  for(let k=0;k<4;k++){
-    const bx4=sx-6*S+k*4*S;
-    octx.beginPath();octx.moveTo(bx4-2*S,by-7*S);octx.lineTo(bx4+2*S,by-7*S);
-    octx.lineTo(bx4,by-(12+k)*S);octx.closePath();octx.fill();
-  }
-  // neck and horned head
-  octx.fillStyle='#2c4a34';
-  octx.beginPath();
-  octx.moveTo(sx+5*S,by-4*S); octx.lineTo(sx+11*S,by-13*S);
-  octx.lineTo(sx+15*S,by-11*S); octx.lineTo(sx+9*S,by-1*S);
-  octx.closePath(); octx.fill();
-  octx.fillStyle='#31543a'; octx.fillRect(sx+9*S,by-19*S,11*S,9*S);
-  octx.fillStyle='#2c4a34'; octx.fillRect(sx+9*S,by-19*S,11*S,3*S);
-  // snout and jaw
-  octx.fillStyle='#20362a'; octx.fillRect(sx+18*S,by-16*S,7*S,5*S);
-  octx.fillStyle='#1a2c22'; octx.fillRect(sx+18*S,by-12*S,6*S,2*S);
-  octx.fillStyle='#d8cfae';
-  octx.fillRect(sx+21*S,by-12*S,1.4*S,2.4*S); octx.fillRect(sx+23*S,by-12*S,1.4*S,2*S);
-  // nostril smoke
-  octx.fillStyle='rgba(190,190,185,.22)';
-  octx.beginPath();octx.arc(sx+26*S+Math.sin(t*1.6)*2*S,by-17*S-Math.abs(Math.sin(t*1.2))*5*S,2*S,0,7);octx.fill();
-  // horns and brow
-  octx.fillStyle='#d8cfae';
-  octx.beginPath();octx.moveTo(sx+10*S,by-19*S);octx.lineTo(sx+13*S,by-19*S);
-  octx.lineTo(sx+8*S,by-27*S);octx.closePath();octx.fill();
-  octx.beginPath();octx.moveTo(sx+15*S,by-19*S);octx.lineTo(sx+18*S,by-19*S);
-  octx.lineTo(sx+19*S,by-26*S);octx.closePath();octx.fill();
-  octx.fillStyle='#1a2c22';
-  octx.beginPath();octx.moveTo(sx+9*S,by-18*S);octx.lineTo(sx+14*S,by-18*S);
-  octx.lineTo(sx+9*S,by-14*S);octx.closePath();octx.fill();
-  // burning eye
-  octx.fillStyle='rgba(226,131,58,'+(glow*.5).toFixed(2)+')';
-  octx.beginPath();octx.arc(sx+15*S,by-15*S,5*S,0,7);octx.fill();
-  octx.fillStyle='#f0c060'; octx.fillRect(sx+13*S,by-16*S,3.4*S,2.6*S);
-  octx.fillStyle='#0a0c0b'; octx.fillRect(sx+14.2*S,by-16*S,1.2*S,2.6*S);
-  // name label
-  if(pt.name){
-    octx.textAlign='center'; octx.font='bold 11px Courier New';
-    const lab=pt.name.toUpperCase()+(pt.stage<2?' ('+(pt.stage===0?'HATCHLING':'YOUNG')+' '+pt.xp+'/'+(pt.stage===0?8:20)+')':'');
+  // ---- the head, shown front, back or in profile ----
+  const head=()=>{
+    const hx=sx+HX, hy=by+HY-7*S;
+    // neck: a broad wedge from the shoulders up into the skull, so the head
+    // is never a box floating beside the body
+    octx.fillStyle='#2c4a34';
+    octx.beginPath();
+    octx.moveTo(sx-dx*1*S-5*S,by-2*S); octx.lineTo(sx-dx*1*S+5*S,by-2*S);
+    octx.lineTo(hx+4.5*S,hy+7*S); octx.lineTo(hx-4.5*S,hy+7*S);
+    octx.closePath(); octx.fill();
+    octx.fillStyle='#31543a';
+    octx.beginPath();
+    octx.moveTo(sx-dx*1*S-3*S,by-3*S); octx.lineTo(sx-dx*1*S+2*S,by-3*S);
+    octx.lineTo(hx+2.5*S,hy+7*S); octx.lineTo(hx-2.5*S,hy+7*S);
+    octx.closePath(); octx.fill();
+    octx.fillStyle='#31543a';
+    octx.fillRect(hx-6*S,hy-6*S,12*S,12*S);         // skull
+    octx.fillStyle='#2c4a34'; octx.fillRect(hx-6*S,hy-6*S,12*S,3*S);
+    if(away){
+      // seen from behind: the back of the skull, horns, no face
+      octx.fillStyle='#20362a'; octx.fillRect(hx-4*S,hy-3*S,8*S,7*S);
+      octx.fillStyle='#d8cfae';
+      octx.beginPath();octx.moveTo(hx-5*S,hy-6*S);octx.lineTo(hx-2*S,hy-6*S);
+      octx.lineTo(hx-7*S,hy-14*S);octx.closePath();octx.fill();
+      octx.beginPath();octx.moveTo(hx+2*S,hy-6*S);octx.lineTo(hx+5*S,hy-6*S);
+      octx.lineTo(hx+7*S,hy-14*S);octx.closePath();octx.fill();
+      return;
+    }
+    if(facing){
+      // head-on: a snout between two burning eyes
+      octx.fillStyle='#20362a'; octx.fillRect(hx-4*S,hy+2*S,8*S,5*S);
+      octx.fillStyle='#1a2c22'; octx.fillRect(hx-3*S,hy+5*S,6*S,2*S);
+      octx.fillStyle='#d8cfae';
+      octx.fillRect(hx-2.5*S,hy+5*S,1.4*S,2.4*S); octx.fillRect(hx+1*S,hy+5*S,1.4*S,2*S);
+      [-3.2,3.2].forEach(ex=>{
+        octx.fillStyle='rgba(226,131,58,'+(glow*.5).toFixed(2)+')';
+        octx.beginPath();octx.arc(hx+ex*S,hy-1*S,4*S,0,7);octx.fill();
+        octx.fillStyle='#f0c060'; octx.fillRect(hx+ex*S-1.7*S,hy-2.3*S,3.4*S,2.6*S);
+        octx.fillStyle='#0a0c0b'; octx.fillRect(hx+ex*S-.6*S,hy-2.3*S,1.2*S,2.6*S);
+      });
+    }else{
+      // in profile: snout out to the side, one eye
+      octx.fillStyle='#20362a'; octx.fillRect(hx+fl*4*S,hy-1*S,7*S*prof+2*S,5*S);
+      octx.fillStyle='#d8cfae';
+      octx.fillRect(hx+fl*(7*prof+3)*S,hy+3*S,1.4*S,2.4*S);
+      octx.fillStyle='rgba(226,131,58,'+(glow*.5).toFixed(2)+')';
+      octx.beginPath();octx.arc(hx+fl*1*S,hy-2*S,4.5*S,0,7);octx.fill();
+      octx.fillStyle='#f0c060'; octx.fillRect(hx+fl*1*S-1.7*S,hy-3.3*S,3.4*S,2.6*S);
+      octx.fillStyle='#0a0c0b'; octx.fillRect(hx+fl*1*S-.6*S,hy-3.3*S,1.2*S,2.6*S);
+      octx.fillStyle='rgba(190,190,185,.22)';       // nostril smoke
+      octx.beginPath();octx.arc(hx+fl*(9*prof+4)*S+Math.sin(t*1.6)*2*S,hy-Math.abs(Math.sin(t*1.2))*5*S,2*S,0,7);octx.fill();
+    }
+    // horns swept back off the skull
+    octx.fillStyle='#d8cfae';
+    octx.beginPath();octx.moveTo(hx-5*S,hy-6*S);octx.lineTo(hx-2*S,hy-6*S);
+    octx.lineTo(hx-6*S-dx*3*S,hy-13*S);octx.closePath();octx.fill();
+    octx.beginPath();octx.moveTo(hx+2*S,hy-6*S);octx.lineTo(hx+5*S,hy-6*S);
+    octx.lineTo(hx+6*S-dx*3*S,hy-13*S);octx.closePath();octx.fill();
+  };
+  const body=()=>{
+    octx.fillStyle='#20362a';                        // haunches
+    octx.beginPath(); octx.ellipse(sx-dx*3*S,by+6*S,5*S,4*S,0,0,7); octx.fill();
+    octx.fillStyle='#1a2c22';
+    octx.fillRect(sx-6*S,by+8*S,3*S,4*S); octx.fillRect(sx+1*S,by+8*S,3*S,4*S);
+    octx.fillStyle='#d8cfae';
+    octx.fillRect(sx-7*S,by+11*S,5*S,1.4*S); octx.fillRect(sx,by+11*S,5*S,1.4*S);
+    // barrel: rounder head-on, longer side-on
+    octx.fillStyle='#26402e';
+    octx.beginPath(); octx.ellipse(sx,by,(8+prof*5)*S,8.5*S,0,0,7); octx.fill();
+    octx.fillStyle='#31543a';
+    octx.beginPath(); octx.ellipse(sx-dx*1*S,by-2.5*S,(5.5+prof*3)*S,5.5*S,0,0,7); octx.fill();
+    octx.fillStyle='#3f6a48';
+    for(let k=-2;k<=2;k++)
+      octx.beginPath(),octx.ellipse(sx+k*3.4*S*(prof||.4),by-4*S,2.2*S,1.5*S,0,0,7),octx.fill();
+    if(!away){                                       // belly scutes only show from the front
+      octx.fillStyle='#c9a86a';
+      for(let k=-1;k<=1;k++) octx.fillRect(sx+k*3.4*S-1.4*S,by+3*S,2.8*S,1.6*S);
+    }
+    octx.fillStyle='#1a2c22';                        // dorsal spines
+    for(let k=0;k<4;k++){
+      const q=k/3;
+      const bx4=sx-dx*(6-q*10)*S, by4=by-dy*(3-q*5)*S;
+      octx.beginPath();octx.moveTo(bx4-2*S,by4-7*S);octx.lineTo(bx4+2*S,by4-7*S);
+      octx.lineTo(bx4,by4-(12+k)*S);octx.closePath();octx.fill();
+    }
+  };
+
+  // draw order depends on which way it is looking
+  if(toward>0){ drawTail(); wing(-1); wing(1); body(); head(); }
+  else { head(); body(); wing(-1); wing(1); drawTail(); }
+
+  // its name, clear of the horns
+  if(pt.name&&!ridden){
+    octx.textAlign='center'; octx.font='bold 9px Courier New';
+    const lab=pt.name.toUpperCase();
     octx.fillStyle='#000'; octx.fillText(lab,sx+1,by-33*S+1);
     octx.fillStyle='#e2a35a'; octx.fillText(lab,sx,by-33*S);
+    octx.textAlign='left';
   }
 }
 
@@ -3035,15 +3169,7 @@ function drawDragon(pt,t){
 let INT=null;
 const INT_DEFS={hut:{W:7,H:5},house:{W:9,H:6},manor:{W:12,H:8},castle:{W:14,H:9}};
 let caveNodes=[], caveMobs=[];
-/* =================================================================
-   THE DEEP MINES
-   A cave is no longer one room. Each has several floors joined by
-   ladders. The deeper you go the richer the rock and the worse the
-   things living in it: stone near the surface, crystal at the bottom.
-================================================================= */
-let caveDeco=[], caveLadder=null;
 
-// what the rock gives up, floor by floor
 function floorOre(floor,floors){
   const last=floor>=floors, deep=floor>=floors-1;
   if(floor===1) return [['stone',7],['rubble',4]];
@@ -4080,12 +4206,133 @@ function msg(text,cls=''){
 function floatTxt(x,y,text,col){ floats.push({x,y,text,col,life:.9,vy:-1.6}); }
 
 /* ---------- loot ---------- */
+/* ------------------------------------------------------------------
+   DUPLICATE SPELLS
+   A rune you already carry is not thrown on the pile. It is held aside
+   as a DUPLICATE, and you decide: break it down for the knowledge, or
+   press it into the hand of one of your guards.
+------------------------------------------------------------------ */
+const DUP_XP={ember:40,shard:45,bolt:55,shadow:60,nova:70,mend:50,ward:50,meteor:85};
+function dupXP(id){ return DUP_XP[id]||50; }
+function ownsSpell(id){ return (P.deck[id]||0)>0||P.hand.includes(id); }
 function giveCard(id){
+  // owned already? then this is a duplicate, and it is worth something else
+  if(ownsSpell(id)){
+    P.dupes=P.dupes||{};
+    P.dupes[id]=(P.dupes[id]||0)+1;
+    openDuplicate(id);
+    return;
+  }
   P.deck[id]=(P.deck[id]||0)+1;
-  msg('SPELL FOUND — '+CARDS[id].n,'good'); sfx(660,.3,'triangle',.15,300);
+  msg('SPELL FOUND — '+CARDS[id].n,'good');
   const empty=P.hand.indexOf(null);
   if(empty>=0&&!P.hand.includes(id)){P.hand[empty]=id;}
   refreshHand(); refreshDeck();
+}
+let dupSel=null;                       // the duplicate currently being decided on
+function openDuplicate(id){
+  dupSel=id;
+  closePanels();
+  document.getElementById('dupPanel').style.display='block';
+  refreshDup();
+  msg('DUPLICATE RUNE — '+CARDS[id].n,'warn');
+}
+function refreshDup(){
+  if(!dupSel) return;
+  const c=CARDS[dupSel], held=(P.dupes&&P.dupes[dupSel])||0;
+  let h='<div class="dupCard">'
+    +'<div class="dupBadge">✦ DUPLICATE ✦</div>'
+    +'<div class="art" style="'+cardArtCss(dupSel)+'"></div>'
+    +'<b>'+c.n+'</b>'
+    +'<span>You already carry this rune.</span></div>';
+  h+='<div class="sub" style="margin-top:10px">You hold '+held+' spare '+(held===1?'copy':'copies')+' of it.</div>';
+  h+='<div style="display:flex;gap:8px;margin-top:12px">'
+    +'<button class="sqBtn" style="flex:1" onclick="dupExtract()">EXTRACT<br><span style="font-size:9px;opacity:.75">+'+dupXP(dupSel)+' XP</span></button>'
+    +'<button class="sqBtn" style="flex:1" onclick="dupToGuard()">GIVE TO GUARD<br><span style="font-size:9px;opacity:.75">one spell each</span></button>'
+    +'</div>';
+  h+='<div class="sub" style="margin-top:10px;font-size:9px;opacity:.6">Decide later from your DECK — duplicates are kept.</div>';
+  document.getElementById('dupBody').innerHTML=h;
+}
+function dupExtract(){
+  const id=dupSel; if(!id||!(P.dupes&&P.dupes[id])) return;
+  P.dupes[id]--; if(P.dupes[id]<=0) delete P.dupes[id];
+  const gain=dupXP(id);
+  // the rune shivers apart and the knowledge goes into you
+  for(let i=0;i<14;i++)
+    parts.push({x:P.x+rnd(-.4,.4),y:P.y+rnd(-.3,.3),z:rnd(6,22),
+      vx:rnd(-.8,.8),vy:rnd(-.5,.5),vz:rnd(14,34),g:70,life:rnd(.45,.9),
+      col:pick([CARDS[id].col,CARDS[id].col2,'#d8cfae'])});
+  gainXP(gain);
+  msg(CARDS[id].n+' broken down — +'+gain+' XP','good');
+  togglePanel('dupPanel'); dupSel=null;
+  refreshDeck();
+}
+/* ---- handing it to a guard ---- */
+let dupGuardPending=null;
+function guardList(){ return villagers.filter(v=>v.guard&&!v.dead&&v.name); }
+function dupToGuard(){
+  const gs=guardList();
+  if(!gs.length){ msg('You have no guards yet. Build village homes and arm a settler.','warn'); return; }
+  closePanels();
+  document.getElementById('guardPanel').style.display='block';
+  dupGuardPending=dupSel;
+  refreshGuards();
+}
+function refreshGuards(){
+  const gs=guardList();
+  let h='<div class="sub">Each guard carries <b>one spell only</b>. Choose well.</div>';
+  if(dupGuardPending) h+='<div class="sub" style="color:var(--ember);margin-top:4px">GIVING: '+CARDS[dupGuardPending].n+'</div>';
+  h+='<div class="cardRow" style="margin-top:10px">';
+  gs.forEach((v,i)=>{
+    const sp=v.spell;
+    h+='<div class="dcard" onclick="guardPick('+i+')">'
+      +'<div class="art" style="'+(sp?cardArtCss(sp):'background:linear-gradient(160deg,#2a3034,#1c2124)')+'"></div>'
+      +'<b>'+(v.name||'GUARD').toUpperCase()+'</b>'
+      +'<span>'+(sp?CARDS[sp].n:'— no spell —')+'</span>'
+      +'<div class="ct">'+(dupGuardPending?(sp?'REPLACE':'EQUIP'):(sp?'REMOVE':'EMPTY'))+'</div></div>';
+  });
+  h+='</div>';
+  document.getElementById('guardBody').innerHTML=h;
+}
+function guardPick(i){
+  const v=guardList()[i]; if(!v) return;
+  if(!dupGuardPending){
+    // no spell in hand to give: this is the management view, so take it back
+    if(v.spell){ const old=v.spell;
+      P.dupes=P.dupes||{}; P.dupes[old]=(P.dupes[old]||0)+1;
+      v.spell=null; v.spellCd=0;
+      msg((v.name||'The guard')+' hands back '+CARDS[old].n+'.','');
+      refreshGuards(); refreshDeck();
+    }
+    return;
+  }
+  const id=dupGuardPending;
+  if(v.spell&&v.spell!==id){
+    // never quietly destroy a rune - the old one goes back to your duplicates
+    if(!confirmSwap(v,id)) return;
+  }
+  if(v.spell===id){ msg((v.name||'That guard')+' already carries '+CARDS[id].n+'.','warn'); return; }
+  P.dupes[id]--; if(P.dupes[id]<=0) delete P.dupes[id];
+  v.spell=id; v.spellCd=0;
+  msg(CARDS[id].n.toUpperCase()+' — given to '+(v.name||'a guard').toUpperCase(),'good');
+  floatTxt(v.x,v.y-1.2,'✦ '+CARDS[id].n,'#b08fe8');
+  dupGuardPending=null; dupSel=null;
+  togglePanel('guardPanel');
+  refreshDeck();
+}
+function confirmSwap(v,id){
+  const old=v.spell;
+  const ok=confirm((v.name||'This guard')+' already carries '+CARDS[old].n+'.\n\n'
+    +'Replace it with '+CARDS[id].n+'?\n\n'+CARDS[old].n+' returns to your duplicates.');
+  if(!ok) return false;
+  P.dupes=P.dupes||{}; P.dupes[old]=(P.dupes[old]||0)+1;
+  return true;
+}
+function openGuards(){
+  if(!guardList().length){ msg('You have no guards yet.','warn'); return; }
+  closePanels(); dupGuardPending=null;
+  document.getElementById('guardPanel').style.display='block';
+  refreshGuards();
 }
 function openChest(o){
   o.opened=true; sfx(300,.2,'square',.12,120);
@@ -5157,9 +5404,9 @@ function doInteract(){
 }
 
 /* ---------- panels & HUD ---------- */
-function anyPanelOpen(){return ['deckPanel','craftPanel','setPanel','skillPanel','invPanel','storePanel','tradePanel','helpPanel','stablePanel','cookPanel','chatPanel','sailPanel','chartPanel'].some(id=>document.getElementById(id).style.display==='block');}
+function anyPanelOpen(){return ['deckPanel','craftPanel','setPanel','skillPanel','invPanel','storePanel','tradePanel','helpPanel','stablePanel','cookPanel','chatPanel','sailPanel','chartPanel','dupPanel','guardPanel'].some(id=>document.getElementById(id).style.display==='block');}
 function closePanels(){ if(typeof LIVING!=='undefined'&&LIVING.callNpc) livHangUp();
-  ['deckPanel','craftPanel','setPanel','skillPanel','invPanel','storePanel','tradePanel','helpPanel','stablePanel','cookPanel','chatPanel','sailPanel','chartPanel'].forEach(id=>document.getElementById(id).style.display='none');}
+  ['deckPanel','craftPanel','setPanel','skillPanel','invPanel','storePanel','tradePanel','helpPanel','stablePanel','cookPanel','chatPanel','sailPanel','chartPanel','dupPanel','guardPanel'].forEach(id=>document.getElementById(id).style.display='none');}
 function togglePanel(id){
   const el=document.getElementById(id), open=el.style.display==='block';
   closePanels(); if(!open){ el.style.display='block';
@@ -5329,6 +5576,31 @@ function refreshDeck(){
     if(P.deck[id]<=0)return; const c=CARDS[id];
     d+='<div class="dcard" onclick="equip(\''+id+'\')"><div class="art" style="'+cardArtCss(id)+'"></div><b>'+c.n+'</b><span>'+c.d+'</span><div class="ct">✦'+c.mana+' · CD '+c.cd+'s'+(P.hand.includes(id)?' · IN HAND':'')+'</div></div>';
   });
+  // spare copies you have not decided on yet, and who is carrying what
+  const dup=Object.keys(P.dupes||{}).filter(k=>P.dupes[k]>0);
+  if(dup.length){
+    d+='<div style="width:100%;font-size:10px;letter-spacing:2px;color:#b08fe8;'
+      +'margin:14px 0 6px;border-bottom:1px solid var(--line);padding-bottom:3px">'
+      +'✦ DUPLICATES — EXTRACT OR ARM A GUARD</div>';
+    dup.forEach(id=>{ const c=CARDS[id];
+      d+='<div class="dcard" onclick="openDuplicate(\''+id+'\')">'
+        +'<div class="art" style="'+cardArtCss(id)+'"></div>'
+        +'<b>'+c.n+'</b><span>×'+P.dupes[id]+' spare</span>'
+        +'<div class="ct">DECIDE</div></div>';
+    });
+  }
+  const armed=(typeof villagers!=='undefined')?villagers.filter(v=>v.guard&&v.spell&&!v.dead):[];
+  if(armed.length){
+    d+='<div style="width:100%;font-size:10px;letter-spacing:2px;opacity:.7;'
+      +'margin:14px 0 6px;border-bottom:1px solid var(--line);padding-bottom:3px">'
+      +'GUARDS UNDER ARMS — CLICK TO MANAGE</div>';
+    armed.forEach(v=>{ const c=CARDS[v.spell];
+      d+='<div class="dcard" onclick="openGuards()">'
+        +'<div class="art" style="'+cardArtCss(v.spell)+'"></div>'
+        +'<b>'+(v.name||'GUARD').toUpperCase()+'</b><span>'+c.n+'</span>'
+        +'<div class="ct">ONE SPELL MAX</div></div>';
+    });
+  }
   document.getElementById('deckList').innerHTML=d||'<div class="sub">No spells yet. Chests hold them — if the chest is honest.</div>';
 }
 function equip(id){
@@ -8463,14 +8735,73 @@ function makeGuard(){
   sfx(240,.3,'square',.14,140);
   refreshRes(); refreshChat();
 }
+/* A guard casts the one spell they carry. It uses the player's own spell
+   definitions - same projectiles, same damage logic - at reduced strength,
+   because a guard should help, not outclass you. */
+const GUARD_SPELL_POWER=.7;
+/* What a guard's rune hits for. Deliberately below what the same spell does
+   in your hands - a guard should be a help, not outclass you. */
+const GUARD_DMG={ember:26,shard:20,bolt:34,shadow:30,nova:26,meteor:44,mend:0,ward:0};
+function guardCast(v,tgt){
+  const c=CARDS[v.spell]; if(!c) return;
+  const ang=angTo(v.x,v.y,tgt.x,tgt.y);
+  v.spellCd=Math.max(4.5,(c.cd||1)*6);        // never a spam of magic
+  v.castT=.42;                                 // a beat of casting, blade lowered
+  v.face=ang;
+  const dmg=Math.round((GUARD_DMG[v.spell]||24)*GUARD_SPELL_POWER*(1+(P.mag||0)*.04));
+  const near=enemies.filter(e=>!e.dead&&dist(e.x,e.y,v.x,v.y)<4.2).length;
+  switch(v.spell){
+    case 'nova': case 'meteor': {        // area magic, best when they are crowded
+      const R=v.spell==='nova'?3.4:3.0;
+      enemies.forEach(e=>{ if(!e.dead&&dist(e.x,e.y,tgt.x,tgt.y)<R)
+        damageEnemy(e,dmg,angTo(v.x,v.y,e.x,e.y)); });
+      for(let i=0;i<12;i++)
+        parts.push({x:tgt.x+rnd(-1,1),y:tgt.y+rnd(-1,1),z:rnd(4,18),vx:rnd(-1,1),vy:rnd(-.6,.6),
+          vz:rnd(10,26),g:60,life:rnd(.4,.8),col:pick([c.col,c.col2])});
+      break;
+    }
+    case 'mend': {                       // a healer keeps the line standing
+      v.hp=Math.min(v.maxhp||60,(v.hp||60)+18);
+      if(dist(P.x,P.y,v.x,v.y)<6){ P.hp=Math.min(P.maxhp,P.hp+14); floatTxt(P.x,P.y-1,'+14','#9fd08f'); }
+      floatTxt(v.x,v.y-1.2,'+18','#9fd08f');
+      break;
+    }
+    case 'ward': {                       // a shield over whoever is closest
+      v.shieldT=4; floatTxt(v.x,v.y-1.2,'WARD','#d8cfae');
+      break;
+    }
+    case 'shard': {                      // a fan of three
+      for(let s=-1;s<=1;s++)
+        projs.push({x:v.x,y:v.y,vx:Math.cos(ang+s*.22)*10,vy:Math.sin(ang+s*.22)*10,
+          life:1.1,type:'shard',dmg,r:.34,fromGuard:true,col:c.col});
+      break;
+    }
+    default: {                           // a bolt, straight at them
+      projs.push({x:v.x,y:v.y,vx:Math.cos(ang)*11,vy:Math.sin(ang)*11,
+        life:1.3,type:v.spell==='ember'?'ember':'bolt',dmg,r:.38,fromGuard:true,col:c.col});
+    }
+  }
+  // the magic clearly leaves the guard, not the player
+  for(let i=0;i<7;i++)
+    parts.push({x:v.x,y:v.y,z:rnd(10,20),vx:Math.cos(ang)*rnd(.4,1.2),vy:Math.sin(ang)*rnd(.3,.9),
+      vz:rnd(6,16),g:50,life:rnd(.3,.6),col:c.col});
+  floatTxt(v.x,v.y-1.5,c.n,c.col);
+}
 function updateVillagers(dt){
   villagers.forEach(v=>{
     if(v.guard){
       v.cool=(v.cool||0)-dt;
+      v.spellCd=Math.max(0,(v.spellCd||0)-dt);
+      v.castT=Math.max(0,(v.castT||0)-dt);
+      v.shieldT=Math.max(0,(v.shieldT||0)-dt);
       let tgt=null,td=9;
       enemies.forEach(e=>{ if(!e.dead){const d=dist(e.x,e.y,v.x,v.y); if(d<td){td=d;tgt=e;}} });
       if(tgt){
         if(td>1.1) moveEntity(v,tgt.x,tgt.y,3.1,dt);
+        // a guard with a rune uses it when it is ready, then goes back to the blade
+        if(v.spell&&(v.spellCd||0)<=0&&td<9){
+          guardCast(v,tgt);
+        }
         else if(v.cool<=0){
           v.cool=.9; damageEnemy(tgt,v.dmg||17,angTo(v.x,v.y,tgt.x,tgt.y));
           sfx(170,.07,'sawtooth',.06,-40);
@@ -8594,6 +8925,32 @@ function render(){
         octx.fillRect(sx+((v>>5)%20)-10,sy+TH/2-2+((v>>9)%7),2,1); }
     }
     if(tt===1){
+      /* The beach is not one flat colour. Wet ochre right at the waterline,
+         warming through to pale dry sand as it climbs away from the sea. */
+      if(shoreDist){
+        const d=shoreDist[idx(x,y)];
+        if(d<255){
+          let q=clamp((d-1)/5,0,1);              // 0 at the water, 1 well inland
+          q=q*q*(3-2*q);                         // ease it so the bands do not step
+          // a little per-tile jitter breaks the remaining banding
+          q=clamp(q+(((v>>>17)%9)-4)*.012,0,1);
+          // wet ochre at the tideline warming up to pale dry sand
+          const r2=Math.round(150+q*92), g2=Math.round(104+q*112), b2=Math.round(54+q*104);
+          octx.fillStyle='rgb('+r2+','+g2+','+b2+')';
+          octx.beginPath();
+          octx.moveTo(sx,sy-1); octx.lineTo(sx+TW/2+1,sy+TH/2);
+          octx.lineTo(sx,sy+TH+1); octx.lineTo(sx-TW/2-1,sy+TH/2);
+          octx.closePath(); octx.fill();
+          // a damp sheen on the two rows nearest the sea
+          if(d<=3){
+            octx.fillStyle='rgba(56,84,96,'+(d===1?.26:d===2?.14:.06)+')';
+            octx.beginPath();
+            octx.moveTo(sx,sy-1); octx.lineTo(sx+TW/2+1,sy+TH/2);
+            octx.lineTo(sx,sy+TH+1); octx.lineTo(sx-TW/2-1,sy+TH/2);
+            octx.closePath(); octx.fill();
+          }
+        }
+      }
       // sand grain and drift, seeded per tile so it never repeats obviously
       octx.fillStyle=((v>>2)%3===0)?'rgba(196,176,132,.5)':'rgba(120,104,72,.32)';
       const gx=((v>>4)%40)-20, gy=((v>>12)%18);
@@ -8606,6 +8963,33 @@ function render(){
       octx.fillRect(sx+((v>>11)%34)-17,sy+TH/2+((v>>18)%16)-7,9,1);
       if((v%4)===0){ octx.fillStyle='rgba(126,118,92,.55)';
         octx.fillRect(sx+((v>>13)%26)-13,sy+TH/2+((v>>7)%12)-5,2,2); }
+    }
+    // the tide line: foam washing up the sand, breathing in and out
+    if(tt===1){
+      const seaN=(tiles[idx(x,y+1)]===0)||(tiles[idx(x+1,y)]===0)
+                ||(tiles[idx(x,y-1)]===0)||(tiles[idx(x-1,y)]===0);
+      if(seaN){
+        const tide=.5+Math.sin(t*.7+x*.3+y*.24)*.5;
+        /* Surf. A bright ragged edge where the water runs up the sand, with a
+           paler wash behind it, both breathing with the tide. */
+        octx.globalAlpha=.55+tide*.4;
+        octx.fillStyle='#f2fbfd';
+        for(let i=-2;i<=2;i++){
+          const w2=13+((v>>>(i+4))%11);
+          const yy=sy+TH/2-4+((v>>>(i+8))%6)-tide*4;
+          octx.fillRect(sx+i*11-w2/2, yy, w2, 3);
+        }
+        octx.globalAlpha=.34+tide*.34;
+        octx.fillStyle='#cfeaf2';
+        for(let i=-2;i<=2;i++){
+          const w2=9+((v>>>(i+11))%8);
+          octx.fillRect(sx+i*12-w2/2, sy+TH/2+1+((v>>>(i+3))%4)-tide*2, w2, 2);
+        }
+        octx.globalAlpha=.18+tide*.16;
+        octx.fillStyle='#9fd4e2';
+        octx.fillRect(sx-TW/4,sy+TH/2+4-tide*2,TW/2,3);
+        octx.globalAlpha=1;
+      }
     }
     // shoreline: stones and tufts scattered along sand that meets water
     if(tt===1&&(v%3)!==0){
@@ -9379,6 +9763,116 @@ function drawObj(o,t){
     drawPine(o,sx,sy,sd,t);
     if(faded) octx.globalAlpha=1;
     if(o.hp<o.maxhp&&!o.fall) hpBar(sx,sy-PINE[pineVariant(sd)].h-16,o.hp/o.maxhp);
+  }
+  else if(o.t==='beach'){
+    /* Driftwood, crates, casks, a fisher's banner, shells and sea grass -
+       the sort of clutter that washes up or gets left above the tide line. */
+    const sd=o.seedv||objSeed(o);
+    switch(o.v){
+      case 0: {                                        // stacked driftwood
+        shadow(sx,sy,13);
+        for(let i=0;i<3;i++){
+          const oy=-i*3, ox=((sd>>>i)%5)-2;
+          octx.fillStyle=i%2?'#6a4e30':'#5c432a';
+          octx.save(); octx.translate(sx+ox,sy+oy); octx.rotate(i%2?.16:-.12);
+          octx.fillRect(-13,-3,26,5);
+          octx.fillStyle='#8a6a42'; octx.fillRect(-13,-3,26,1.5);
+          octx.fillStyle='#a98456'; octx.fillRect(11,-3,2.5,5);
+          octx.restore();
+        }
+        break;
+      }
+      case 1: {                                        // a crate, lid sprung
+        shadow(sx,sy,11);
+        cube(sx,sy,15,13,'#8a6a42','#4a3524','#6a4e30');
+        octx.fillStyle='#4a3524';
+        octx.fillRect(sx-8,sy-8,16,1.5); octx.fillRect(sx-1,sy-13,2,13);
+        octx.fillStyle='#5f666e'; octx.fillRect(sx-8,sy-6,16,1.5);
+        break;
+      }
+      case 2: {                                        // a cask on its end
+        shadow(sx,sy,9);
+        octx.fillStyle='#6a4e30';
+        octx.beginPath(); octx.ellipse(sx,sy-6,7,10,0,0,7); octx.fill();
+        octx.fillStyle='#8a6a42';
+        octx.beginPath(); octx.ellipse(sx-1.5,sy-7,4.5,8,0,0,7); octx.fill();
+        octx.fillStyle='#4a4a44'; octx.fillRect(sx-7,sy-9,14,1.6); octx.fillRect(sx-7,sy-3,14,1.6);
+        octx.fillStyle='#a98456';
+        octx.beginPath(); octx.ellipse(sx,sy-15,6.5,2.6,0,0,7); octx.fill();
+        break;
+      }
+      case 3: {                                        // a fisher's banner on a post
+        shadow(sx,sy,7);
+        octx.fillStyle='#4a3524'; octx.fillRect(sx-1.5,sy-34,3,34);
+        const wv=Math.sin(t*2.4+o.x)*(1.5+(typeof WIND!=='undefined'?WIND.s*5:1));
+        octx.fillStyle='#2f4f8f';
+        octx.beginPath();
+        octx.moveTo(sx+1.5,sy-33); octx.lineTo(sx+13,sy-31);
+        octx.lineTo(sx+13+wv,sy-14); octx.lineTo(sx+1.5+wv*.4,sy-16);
+        octx.closePath(); octx.fill();
+        octx.fillStyle='#e8c96a';                       // a simple kingdom mark
+        octx.fillRect(sx+6+wv*.4,sy-27,3,7); octx.fillRect(sx+4+wv*.4,sy-25,7,3);
+        octx.fillStyle='#c9a227'; octx.fillRect(sx-2,sy-35,5,2);
+        break;
+      }
+      case 4: {                                        // sea grass on a low dune
+        octx.fillStyle='rgba(120,104,72,.4)';
+        octx.beginPath(); octx.ellipse(sx,sy-1,11,4,0,0,7); octx.fill();
+        const wv=(typeof WIND!=='undefined'?WIND.s:.2);
+        for(let i=0;i<7;i++){
+          const a=(-1.1+i*.32), L=8+((sd>>>i)%7);
+          octx.strokeStyle=i%2?'#5c7a3a':'#43602a'; octx.lineWidth=1.6;
+          octx.beginPath(); octx.moveTo(sx+i-3,sy);
+          octx.quadraticCurveTo(sx+i-3+Math.cos(a)*L*.5,sy-L*.7,
+            sx+i-3+Math.cos(a)*L+Math.sin(t*1.6+i)*wv*4,sy-L);
+          octx.stroke();
+        }
+        break;
+      }
+      case 5: {                                        // shells and a starfish
+        octx.fillStyle='#e8dcc8';
+        octx.beginPath(); octx.ellipse(sx-5,sy-2,3.5,2.6,0,0,7); octx.fill();
+        octx.fillStyle='#cbbca2';
+        octx.beginPath(); octx.ellipse(sx-5,sy-2.6,2,1.4,0,0,7); octx.fill();
+        octx.fillStyle='#d8cfae';
+        octx.beginPath(); octx.ellipse(sx+4,sy,2.6,2,0,0,7); octx.fill();
+        if((sd>>>3)%3===0){
+          octx.fillStyle='#c8552f';
+          for(let i=0;i<5;i++){
+            const a=i/5*6.283-1.2;
+            octx.beginPath();
+            octx.moveTo(sx+2,sy-4);
+            octx.lineTo(sx+2+Math.cos(a)*5,sy-4+Math.sin(a)*3.4);
+            octx.lineTo(sx+2+Math.cos(a+.5)*2,sy-4+Math.sin(a+.5)*1.4);
+            octx.closePath(); octx.fill();
+          }
+        }
+        break;
+      }
+      case 6: {                                        // a mooring post, rope trailing
+        shadow(sx,sy,7);
+        octx.fillStyle='#5c432a'; octx.fillRect(sx-3,sy-18,6,18);
+        octx.fillStyle='#7d5c38'; octx.fillRect(sx-3,sy-18,2,18);
+        octx.fillStyle='#4a3524';
+        octx.beginPath(); octx.ellipse(sx,sy-18,3.5,2,0,0,7); octx.fill();
+        octx.strokeStyle='#a89468'; octx.lineWidth=1.5;
+        octx.beginPath(); octx.moveTo(sx,sy-15);
+        octx.quadraticCurveTo(sx+9,sy-8,sx+14,sy-1); octx.stroke();
+        break;
+      }
+      default: {                                       // a weathered boulder with tufts
+        shadow(sx,sy,10);
+        octx.fillStyle='#5a6068';
+        octx.beginPath(); octx.ellipse(sx,sy-4,9,6.5,0,0,7); octx.fill();
+        octx.fillStyle='#6f757e';
+        octx.beginPath(); octx.ellipse(sx-2,sy-6,6,4,0,0,7); octx.fill();
+        octx.fillStyle='rgba(70,110,58,.5)';
+        octx.beginPath(); octx.ellipse(sx+2,sy-2,4,2,0,0,7); octx.fill();
+        octx.strokeStyle='#5c7a3a'; octx.lineWidth=1.4;
+        for(let i=0;i<3;i++){ octx.beginPath(); octx.moveTo(sx-7+i*2,sy-1);
+          octx.lineTo(sx-8+i*2.4,sy-8); octx.stroke(); }
+      }
+    }
   }
   else if(o.t==='under'){
     // ferns, fallen logs, mossy stones and saplings - the floor of a wood
