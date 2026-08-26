@@ -485,10 +485,12 @@
     <input id="heroName" maxlength="12" value="WANDERER" spellcheck="false" title="Type your name">
     <div style="font-size:9px;opacity:.5;letter-spacing:1px;margin:-8px 0 12px">click the box and type · up to 12 letters</div>
     <div class="custLbl">SKIN</div><div id="skinRow" class="swRow"></div>
-    <div class="custLbl">HAIR</div><div id="hairRow" class="swRow"></div>
+    <div class="custLbl">HAIRSTYLE</div><div id="hairRow" class="swRow"></div>
+    <div class="custLbl">HAIR COLOUR</div><div id="hairColRow" class="swRow"></div>
     <div class="custLbl">HOOD</div>
     <div id="hoodRow" class="swRow" style="gap:10px"></div>
-    <div class="custLbl">CLOAK</div><div id="cloakRow" class="swRow"></div>
+    <div class="custLbl">ROBE</div><div id="cloakRow" class="swRow"></div>
+    <div class="custLbl">CHEST ACCENT</div><div id="accentRow" class="swRow"></div>
     <button class="bigBtn" onclick="beginGame()">ENTER THE GLOOM</button>
   </div>
 </div>
@@ -1617,16 +1619,18 @@ function grassQuality(){
 const GPAL={
   2:['#2f6f27','#3d8a2f','#4f9e38','#5cae42','#6d9c34','#7d9c3a','#8a9b3c','#264f1f','#43772b','#5f8f30'],
   3:['#1c4222','#26552b','#2f6634','#1a3a1e','#33703a','#245029','#3d6b33','#153018','#2a5c2f','#38603a'],
-  4:['#6a6a50','#7a7a5c','#8a8462','#5a5a44','#918a68','#4e4e3c','#7f7758','#666047','#8a8a66','#5f5f48']
+  4:['#6a6a50','#7a7a5c','#8a8462','#5a5a44','#918a68','#4e4e3c','#7f7758','#666047','#8a8a66','#5f5f48'],
+  // highland: wiry, wind-bitten grass over stone
+  5:['#5c6b48','#6a7a52','#78855c','#4e5c3e','#7f8a60','#455237','#6f7d50','#556246','#828c66','#4a5740']
 };
 const FLOWER=['#e8e4d4','#e8e4d4','#e8d46a','#e8d46a','#e0913a','#9a7fd0','#7fa8d0'];
 
 function bakeGrass(){
   const Q=GRASS_Q[grassQuality()]||GRASS_Q.balanced;
   GW=Q.gw; GTOP=Q.top; GH=TH+GTOP+14; grassFeather=Q.feather; grassSkipBare=!!Q.skipBare;
-  grassSprites={2:[],3:[],4:[]}; bareSprites={2:[],3:[],4:[]};
+  grassSprites={2:[],3:[],4:[],5:[]}; bareSprites={2:[],3:[],4:[],5:[]};
 
-  for(const tt of [2,3,4]){
+  for(const tt of [2,3,4,5]){
     grassSprites[tt]=[null,[],[],[]];      // index 0 unused (that is bare ground)
 
     /* ---- bare, trodden ground for the clearing under the player ---- */
@@ -1641,7 +1645,7 @@ function bakeGrass(){
       g.moveTo(GW/2,GTOP); g.lineTo(GW/2+TW/2,GTOP+TH/2);
       g.lineTo(GW/2,GTOP+TH); g.lineTo(GW/2-TW/2,GTOP+TH/2); g.closePath();
       g.clip();
-      g.fillStyle=tt===4?'rgba(30,30,22,.10)':'rgba(14,30,11,.09)';
+      g.fillStyle=tt===4?'rgba(30,30,22,.10)':tt===5?'rgba(40,44,32,.12)':'rgba(14,30,11,.09)';
       g.fillRect(0,0,GW,GH);
       // soil, moss, leaves, pixel noise so it never reads as flat
       for(let i=0;i<26;i++){
@@ -1784,11 +1788,21 @@ function bakeGrass(){
 
 /* Tiles beside anything built get flattened, so structures sit IN the world
    instead of on top of it. Rebuilt on a slow timer - cheap and self-correcting. */
-let clearSet=new Set(), clearT=0;
+let clearSet=new Set(), clearT=0, forestDens=new Map();
 function rebuildClearance(){
   clearSet=new Set();
+  forestDens=new Map();
   objs.forEach(o=>{
     if(o.t==='blk') return;
+    if(o.t==='tree'&&!o.dead){
+      // the floor darkens under a stand, deepest where the trees crowd
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+        if(dx*dx+dy*dy>5) continue;
+        const kk=K(o.x+dx,o.y+dy);
+        forestDens.set(kk,(forestDens.get(kk)||0)+(dx===0&&dy===0?2:1));
+      }
+      return;                       // trees do not flatten the grass around them
+    }
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
       clearSet.add(K(o.x+dx,o.y+dy));
   });
@@ -1820,7 +1834,7 @@ function genWorld(){
   const n1=genNoise(), n2=genNoise();
   /* A proper archipelago: your home isle at the centre, then rings of
      islands out to the horizon. Some of them already have people on them. */
-  isles=[{x:MAP/2+rnd(-6,6), y:MAP/2+rnd(-6,6), r:22, main:true}];
+  isles=[{x:MAP/2+rnd(-6,6), y:MAP/2+rnd(-6,6), r:30, main:true, big:true, hills:true, lakes:true}];
   // island count scales with the area, so the far water is never empty
   const ISLE_TARGET=Math.round(34*(MAP*MAP)/(240*240));
   // bucket the isles so placement stays fast with hundreds of them
@@ -1837,27 +1851,39 @@ function genWorld(){
     return out;
   };
   isles.forEach(bAdd);
-  for(let i=0;i<ISLE_TARGET;i++){
-    for(let t2=0;t2<80;t2++){
-      // spread outward in rings so the far water is not empty
-      const ring=1+Math.floor(i/7);
-      const a=rnd(Math.PI*2), d=rnd(26+ring*3.4, 42+ring*3.8);
-      const x=MAP/2+Math.cos(a)*d, y=MAP/2+Math.sin(a)*d;
-      if(x<14||y<14||x>MAP-14||y>MAP-14) continue;
-      if(bNear(x,y).some(s=>dist(x,y,s.x,s.y)<s.r+11)) continue;
-      const roll=Math.random();
-      const big=Math.random()<.3;
-      const s2={x,y,r:big?rnd(11,17):rnd(6,12),main:false,
-        gloom:roll<.30, grave:roll>=.30&&roll<.48, empty:roll>=.48&&roll<.62,
-        // roughly one in five is a settled isle with its own hamlet
-        hamlet:roll>=.62&&roll<.80&&big};
-      isles.push(s2); bAdd(s2);
-      break;
+  /* Placed largest first. Landmasses need room, so if the small ones go down
+     first they fill the sea and nothing big ever fits. */
+  const scale=(MAP*MAP)/(240*240);
+  const CLASSES=[
+    {n:Math.round(2.2*scale), rMin:30, rMax:48, huge:true,  big:false, tries:900},
+    {n:Math.round(6*scale),   rMin:14, rMax:22, huge:false, big:true,  tries:400},
+    {n:Math.round(26*scale),  rMin:6,  rMax:12, huge:false, big:false, tries:120}
+  ];
+  CLASSES.forEach(C=>{
+    for(let i=0;i<C.n;i++){
+      for(let t2=0;t2<C.tries;t2++){
+        const a=rnd(Math.PI*2), d=rnd(46,MAP*.46);
+        const x=MAP/2+Math.cos(a)*d, y=MAP/2+Math.sin(a)*d;
+        if(x<18||y<18||x>MAP-18||y>MAP-18) continue;
+        const r2=rnd(C.rMin,C.rMax);
+        // real open sea between neighbours, scaled to how big they are
+        const gap=C.huge?26:C.big?18:12;
+        if(bNear(x,y).some(s=>dist(x,y,s.x,s.y)<s.r+r2+gap)) continue;
+        const roll=Math.random();
+        const s2={x,y,r:r2,main:false,huge:C.huge,big:C.big,
+          gloom:roll<.26, grave:roll>=.26&&roll<.42, empty:roll>=.42&&roll<.56,
+          hamlet:roll>=.56&&roll<.78&&(C.big||C.huge),
+          // only the landmasses get high ground and inland water
+          hills:C.huge||(C.big&&Math.random()<.6),
+          lakes:C.huge||(C.big&&Math.random()<.45)};
+        isles.push(s2); bAdd(s2);
+        break;
+      }
     }
-  }
+  });
   // make sure a few hamlets exist even if the rolls were unkind
   if(isles.filter(s=>s.hamlet).length<3){
-    isles.filter(s=>!s.main&&s.r>=11&&!s.grave).slice(0,3).forEach(s=>{
+    isles.filter(s=>!s.main&&s.r>=14&&!s.grave).slice(0,3).forEach(s=>{
       s.hamlet=true; s.gloom=false; s.empty=false;
     });
   }
@@ -1875,6 +1901,36 @@ function genWorld(){
     }
     tiles[idx(x,y)] = e<.16?0 : e<.24?1 : gy?4 : (gl||n2[idx(x,y)]>.74)?3 : 2;
   }
+  /* Relief. Big islands get high ground rolling through them and water
+     caught in the low spots. Both are painted with their own noise so the
+     shapes are irregular rather than blobs. */
+  const nHill=genNoise(), nLake=genNoise();
+  isles.forEach(s=>{
+    if(!s.hills&&!s.lakes) return;
+    const x0=Math.max(1,~~(s.x-s.r)-2), x1=Math.min(MAP-2,~~(s.x+s.r)+2);
+    const y0=Math.max(1,~~(s.y-s.r)-2), y1=Math.min(MAP-2,~~(s.y+s.r)+2);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      const t=tiles[idx(x,y)];
+      if(t<2) continue;                          // never carve into the sea or the beach
+      const f=1-dist(x,y,s.x,s.y)/s.r;           // 1 at the heart, 0 at the shore
+      if(f<=0) continue;
+      const i2=idx(x,y);
+      // high ground: inland, where the hill noise peaks
+      if(s.hills&&f>.30&&nHill[i2]>.60-f*.18) tiles[i2]=5;
+      // lakes: inland hollows, kept well clear of the coast so they stay inland
+      if(s.lakes&&f>.42&&nLake[i2]>.74-f*.10&&tiles[i2]!==5){
+        tiles[i2]=0;
+      }
+    }
+    // a shore of sand around each lake
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      if(tiles[idx(x,y)]!==0) continue;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        const t2=tiles[idx(x+dx,y+dy)];
+        if(t2>=2&&t2!==5&&Math.random()<.8) tiles[idx(x+dx,y+dy)]=1;
+      }
+    }
+  });
   const M=isles[0];
   // village site on the main isle
   let best=null;
@@ -1905,6 +1961,7 @@ function genWorld(){
   /* Scatter pass. This used to test every tile against every island, which
      was fine for a small map and hopeless for this one. The two things it
      needs to know are painted into a mask first, so the pass is flat. */
+  const nForest=genNoise();          // where the woods thicken
   const emptyMask=new Uint8Array(MAP*MAP);
   isles.forEach(s=>{
     if(!s.empty) return;
@@ -1926,25 +1983,37 @@ function genWorld(){
     let r=Math.random(); if(outer) r*= .82;
     if(onEmpty){ if(r>.05) continue; r=r*2.4; }   // untouched land, waiting for a kingdom
     const k=K(x,y);
+    /* Forest density comes from its own slow noise, so trees gather into
+       stands with clearings between them instead of an even sprinkle. */
+    const fd=nForest[idx(x,y)];
+    const clump=fd>.62?2.6:fd>.5?1.5:fd>.38?.7:.18;
     if(t===2){ // grasslands
-      if(r<.055){
+      if(r<.055*clump){
         const nearSand=(inMap(x+1,y)&&tiles[idx(x+1,y)]===1)||(inMap(x-1,y)&&tiles[idx(x-1,y)]===1)
           ||(inMap(x,y+1)&&tiles[idx(x,y+1)]===1)||(inMap(x,y-1)&&tiles[idx(x,y-1)]===1);
         objs.set(k,OB('tree',x,y,50,{palm:nearSand&&Math.random()<.75}));
       }
       else if(r<.075) objs.set(k,OB('rock',x,y,60));
       else if(r<.086) objs.set(k,OB('bush',x,y,1,{berries:3}));
+      // the floor of a stand: ferns, logs, mossy stones, saplings
+      else if(fd>.5&&r<.13) objs.set(k,OB('under',x,y,1,{v:irnd(0,3),seedv:(x*73856093^y*19349663)>>>0}));
       else if(r<.0885) objs.set(k,OB('wshroom',x,y,1));
       else if(r<.0925) objs.set(k,OB('chest',x,y,1,{mimic:Math.random()<.28,opened:false}));
       else if(r<.093) objs.set(k,OB('grave',x,y,1));
     }else if(t===3){ // gloomwood
-      if(r<.13) objs.set(k,OB('tree',x,y,50,{dark:true,pine:Math.random()<.7}));
+      if(r<.13*Math.max(.6,clump)) objs.set(k,OB('tree',x,y,50,{dark:true,pine:Math.random()<.7}));
+      else if(fd>.45&&r<.19) objs.set(k,OB('under',x,y,1,{v:irnd(0,3),seedv:(x*73856093^y*19349663)>>>0,dark:true}));
       else if(r<.155) objs.set(k,OB('rock',x,y,60));
       else if(r<.175) objs.set(k,OB('iron',x,y,80));
       else if(r<.184) objs.set(k,OB('crystal',x,y,90));
       else if(r<.1875) objs.set(k,OB('wshroom',x,y,1));
       else if(r<.1935) objs.set(k,OB('chest',x,y,1,{mimic:Math.random()<.4,opened:false}));
       else if(r<.196) objs.set(k,OB('grave',x,y,1));
+    }else if(t===5){ // high ground: sparse wiry pines, more bare stone
+      if(r<.030*clump) objs.set(k,OB('tree',x,y,50,{}));
+      else if(r<.062) objs.set(k,OB('rock',x,y,60));
+      else if(r<.072) objs.set(k,OB('iron',x,y,70));
+      else if(r<.082) objs.set(k,OB('under',x,y,1,{v:2,seedv:(x*73856093^y*19349663)>>>0}));
     }else if(t===4){ // graveyard — the honoured dead, and their hoards
       if(r<.09) objs.set(k,OB('grave',x,y,1));
       else if(r<.14) objs.set(k,OB('tree',x,y,40,{dead:true}));
@@ -2074,6 +2143,7 @@ function placeCastle(cx,cy,evil){
   }
 }
 const solidTypes=new Set(['tree','rock','iron','crystal','vhouse','house','wall','chest','campfire','grave','cwall','ctower','keep','blk','degg','hut','manor','pchest','stall','rune','stable','cave','bench','vhome','castle','furnace2','claim']);
+// 'under' and 'stump' are scenery - you walk straight over them
 const isWater=(x,y)=>inMap(~~x,~~y)&&tiles[idx(~~x,~~y)]===0;
 function canSail(x,y){
   const r=.2;
@@ -3892,6 +3962,105 @@ function renderInterior(t){
   cam.x=ocx; cam.y=ocy;
 }
 
+/* ------------------------------------------------------------------
+   PINES
+   Layered foliage tiers rather than one cone. Five silhouettes, each
+   built from the same palette so the wood reads as one forest, with
+   per-tree asymmetry so no two stand the same way.
+------------------------------------------------------------------ */
+const PINE=[
+  {n:'A', tiers:4, h:64, w:23, taper:.74, trunk:9},    // standard
+  {n:'B', tiers:5, h:82, w:19, taper:.79, trunk:12},   // tall and narrow
+  {n:'C', tiers:3, h:46, w:28, taper:.68, trunk:7},    // short and wide
+  {n:'D', tiers:3, h:34, w:16, taper:.72, trunk:5},    // young
+  {n:'E', tiers:5, h:92, w:31, taper:.77, trunk:14}    // old giant
+];
+function pineVariant(sd){
+  const r=(sd>>>0)%100;
+  return r<40?0:r<58?1:r<74?2:r<88?3:4;
+}
+// palette: deep shadow, body, then a highlight used sparingly
+const PINE_COL={
+  norm:{sh:['#102a24','#15342a','#173c2b'], mid:['#214b2e','#275936','#2e6438'], hi:['#3a7040','#467a42']},
+  dark:{sh:['#0b1c18','#0f241d','#122a1f'], mid:['#16351f','#1a3f26','#1f4a2b'], hi:['#27562f','#2f6136']}
+};
+/* How far this tree's foliage is pushed by the wind at a given height.
+   The trunk barely moves; the crown moves most. Every tree has its own
+   phase and speed, so the wood never sways in unison. */
+function pineSway(o,sd,t,h){
+  const ph=(sd%628)/100, spd=.55+((sd>>>7)%40)/100;
+  const amp=(1.1+WIND.s*7.5)*(h*h);
+  const s=Math.sin(t*spd+ph)+Math.sin(t*spd*1.7+ph*2.3)*.35;
+  return s*amp*Math.cos(WIND.dir);
+}
+/* Foliage is built from stacked rows rather than smooth triangles, and every
+   edge is snapped to the pixel grid, so the canopy reads as pixel art instead
+   of vector shapes once the frame is scaled down. */
+function pixTri(cx,baseY,halfW,h,apex,col){
+  const P2=pixel*2;
+  const snap=v=>Math.round(v/P2)*P2;
+  octx.fillStyle=col;
+  const rows=Math.max(2,Math.round(h/P2));
+  for(let r=0;r<rows;r++){
+    const f=r/rows;
+    const w=halfW*(1-f*f*.45-f*.55);          // narrows toward the top
+    const cxr=cx+apex*f;
+    const x0=snap(cxr-w), x1=snap(cxr+w);
+    const y=snap(baseY-r*P2);
+    if(x1-x0<P2) { octx.fillRect(snap(cxr)-P2/2,y-P2,P2,P2); continue; }
+    octx.fillRect(x0,y-P2,x1-x0,P2);
+  }
+}
+function drawPine(o,sx,sy,sd,t){
+  const V=PINE[pineVariant(sd)];
+  const C=o.dark?PINE_COL.dark:PINE_COL.norm;
+  const sc=(.86+((sd>>>3)%29)/100)*(o.scale||1);
+  const lean=(((sd>>>9)%13)-6)*.16;
+  const H=V.h*sc, W=V.w*sc;
+  // a hit jolts the tree away from the axe; it rebounds and settles
+  let hit=0;
+  if(o.shake>0){
+    hit=Math.sin(o.shake*34)*o.shake*7*(o.shakeDir||1);
+  }
+  octx.save();
+  // falling trees pivot about the stump
+  if(o.fall){
+    const q=Math.min(1,o.fall.t/o.fall.dur);
+    const ease=q*q*(1.6-.6*q);                    // slow to start, quick at the end
+    octx.translate(sx,sy);
+    octx.rotate(ease*(Math.PI/2.15)*o.fall.dir);
+    octx.translate(-sx,-sy);
+  }
+  // trunk, mostly hidden by the skirt of the lowest tier
+  const PX=pixel*2, sn=v=>Math.round(v/PX)*PX;
+  const tw2=Math.max(PX,sn(6*sc)), th2=Math.max(PX,sn(V.trunk*sc+2));
+  octx.fillStyle=o.dark?'#241a10':'#3b2a19';
+  octx.fillRect(sn(sx-tw2/2),sn(sy)-th2,tw2,th2);
+  octx.fillStyle=o.dark?'#2f2216':'#4a3524';
+  octx.fillRect(sn(sx-tw2/2),sn(sy)-th2,PX,th2);
+  // tiers, drawn bottom to top so each casts shade on the one below
+  for(let i=0;i<V.tiers;i++){
+    const f=i/(V.tiers-1);                        // 0 bottom, 1 top
+    const baseY=sy-V.trunk*sc-(H-V.trunk*sc)*f*.92;
+    const tw=W*Math.pow(V.taper,i)*(1-f*.12);
+    const th=(H/V.tiers)*1.34*(1-f*.10);
+    // asymmetry: each tier leans its own way a little
+    const off=(((sd>>>(i*3+2))%9)-4)*.5*sc;
+    const sway=pineSway(o,sd,t,f)+hit*(.3+f*.8)+lean*f*4;
+    const cx=sx+off+sway;
+    const shade=C.sh[(sd>>>(i+1))%3], body=C.mid[(sd>>>(i+2))%3];
+    // the shaded underside of the tier, sitting a little proud of the body
+    pixTri(cx, baseY+PX, tw*1.04, th*.66, sway*.2, shade);
+    // the lit body of the tier
+    pixTri(cx, baseY, tw, th, sway*.25, body);
+    // a narrow highlight down the windward side, used sparingly
+    if(i%2===0||i===V.tiers-1){
+      pixTri(cx-tw*.34, baseY-th*.10, tw*.20, th*.72, sway*.2, C.hi[(sd>>>i)%2]);
+    }
+  }
+  octx.restore();
+}
+
 /* ---------- messages ---------- */
 const msgBox=document.getElementById('msgs');
 function msg(text,cls=''){
@@ -3946,6 +4115,177 @@ function openChest(o){
 function dropRes(x,y,type,amt){ for(let i=0;i<amt;i++) parts.push({x:x+rnd(-.2,.2),y:y+rnd(-.2,.2),vx:rnd(-1,1),vy:rnd(-2.4,-1),vz:0,z:0,life:rnd(.4,.7),col:type==='wood'?'#7a5a34':type==='stone'?'#8a8f96':type==='iron'?'#c07840':type==='crystal'?'#b08fe8':'#d05545',sz:3}); }
 
 /* ---------- combat ---------- */
+/* ------------------------------------------------------------------
+   THE AXE
+   Chopping is its own action. The swing winds up, comes down fast, and
+   the tree is only damaged on the frame the axe actually lands.
+------------------------------------------------------------------ */
+const CHOP_WINDUP=.20, CHOP_FALL=.10, CHOP_RECOVER=.16;
+const CHOP_TOTAL=CHOP_WINDUP+CHOP_FALL+CHOP_RECOVER;
+/* Mining is its own swing: the pick goes up over the head and comes down
+   harder and slower than the axe. Damage lands when it strikes. */
+const MINE_WINDUP=.24, MINE_FALL=.09, MINE_RECOVER=.19;
+const MINE_TOTAL=MINE_WINDUP+MINE_FALL+MINE_RECOVER;
+function rockInFront(){
+  const w=WEAPONS[P.tier];
+  const fx=Math.cos(P.face), fy=Math.sin(P.face);
+  const hx=~~(P.x+fx*1.1), hy=~~(P.y+fy*1.1);
+  let best=null, bestD=1e9;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const k=K(hx+dx,hy+dy), o=objs.get(k);
+    if(!o) continue;
+    if(o.t!=='rock'&&o.t!=='iron'&&o.t!=='crystal') continue;
+    const d=dist(o.x+.5,o.y+.5,P.x,P.y);
+    if(d>w.rng+.8) continue;
+    if(d<bestD){ bestD=d; best={o,k}; }
+  }
+  return best;
+}
+function startMine(target){
+  // you need the right pick before you start swinging at it
+  const o=target.o;
+  if(P.pick<0){ floatTxt(o.x+.5,o.y,'CRAFT A PICKAXE','#e07060'); return; }
+  if(o.t==='iron'&&P.pick<1){ floatTxt(o.x+.5,o.y,'NEED STONE PICK','#e07060'); return; }
+  if(o.t==='crystal'&&P.pick<2){ floatTxt(o.x+.5,o.y,'NEED IRON PICK','#e07060'); return; }
+  P.mining={k:target.k,o,t:0,hit:false};
+  P.face=angTo(P.x,P.y,o.x+.5,o.y+.5);
+  P.atkCd=MINE_TOTAL;
+  sfx(130,.05,'square',.04);
+}
+function tickMine(dt){
+  if(!P.mining) return;
+  const m=P.mining;
+  m.t+=dt;
+  if(!m.hit&&m.t>=MINE_WINDUP+MINE_FALL){
+    m.hit=true;
+    const o=objs.get(m.k);
+    if(o) pickLands(o,m.k);
+  }
+  if(m.t>=MINE_TOTAL) P.mining=null;
+}
+function pickLands(o,k){
+  const res=o.t==='rock'?'stone':o.t==='iron'?'iron':'crystal';
+  o.hp-=10+P.tier*5;
+  o.shake=.22;
+  o.shakeDir=Math.cos(angTo(P.x,P.y,o.x+.5,o.y+.5))>=0?1:-1;
+  const x=o.x+.5, y=o.y+.5;
+  // a few chips of stone and a small puff of dust
+  const chipCol=o.t==='rock'?['#6a7078','#4a5058','#8a9098']
+    :o.t==='iron'?['#6a5a4a','#d08850','#4a3c30']:['#b08fe8','#8f6fd0','#d8c4f8'];
+  const n=irnd(3,8);
+  for(let i=0;i<n;i++)
+    parts.push({x,y,z:rnd(8,18),vx:Math.cos(rnd(6.28))*rnd(.4,1.5),vy:Math.sin(rnd(6.28))*rnd(.3,1),
+      vz:rnd(16,44),g:120,life:rnd(.4,.9),col:pick(chipCol),chip:true});
+  for(let i=0;i<4;i++)
+    parts.push({x:x+rnd(-.3,.3),y:y+rnd(-.2,.2),z:rnd(4,12),vx:rnd(-.5,.5),vy:rnd(-.3,.3),
+      vz:rnd(4,12),g:40,life:rnd(.35,.7),col:'rgba(160,155,140,.5)'});
+  dropRes(x,y,res,2);
+  P.usePick=.25;
+  sfx(o.t==='crystal'?500:80,.08,o.t==='crystal'?'triangle':'square',.08,-20);
+  shakeCam(.45);
+  if(o.hp<=0){
+    objs.delete(k);
+    P.res[res]+=irnd(res==='crystal'?2:3,res==='crystal'?4:5);
+    refreshRes();
+    floatTxt(x,y,'+'+res.toUpperCase(),res==='stone'?'#aab0b8':res==='iron'?'#d09060':'#b08fe8');
+    for(let i=0;i<8;i++)
+      parts.push({x,y,z:rnd(4,16),vx:rnd(-1.2,1.2),vy:rnd(-.7,.7),vz:rnd(10,30),g:110,
+        life:rnd(.4,.9),col:pick(chipCol),chip:true});
+  }
+}
+function treeInFront(){
+  const w=WEAPONS[P.tier];
+  const fx=Math.cos(P.face), fy=Math.sin(P.face);
+  const hx=~~(P.x+fx*1.1), hy=~~(P.y+fy*1.1);
+  let best=null, bestD=1e9;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const k=K(hx+dx,hy+dy), o=objs.get(k);
+    if(!o||o.t!=='tree'||o.fall) continue;
+    const d=dist(o.x+.5,o.y+.5,P.x,P.y);
+    if(d>w.rng+.8) continue;
+    if(d<bestD){ bestD=d; best={o,k}; }
+  }
+  return best;
+}
+function startChop(target){
+  P.chop={k:target.k,o:target.o,t:0,hit:false};
+  // square up to the tree before swinging
+  P.face=angTo(P.x,P.y,target.o.x+.5,target.o.y+.5);
+  P.atkCd=CHOP_TOTAL;
+  sfx(150,.06,'square',.04);
+}
+function tickChop(dt){
+  if(!P.chop) return;
+  const c=P.chop;
+  c.t+=dt;
+  if(!c.hit&&c.t>=CHOP_WINDUP+CHOP_FALL){
+    c.hit=true;
+    const o=objs.get(c.k);
+    if(o&&o.t==='tree'&&!o.fall) axeLands(o,c.k);
+  }
+  if(c.t>=CHOP_TOTAL) P.chop=null;
+}
+function axeLands(o,k){
+  const dmg=12+P.tier*6;
+  o.hp-=dmg;
+  // the tree jolts away from the blow, then rebounds and settles
+  o.shake=.28;
+  o.shakeDir=Math.cos(angTo(P.x,P.y,o.x+.5,o.y+.5))>=0?1:-1;
+  o.chops=(o.chops||0)+1;
+  const [tx,ty]=[o.x+.5,o.y+.5];
+  woodChips(tx,ty,o.shakeDir);
+  const leafN=o.hp<=0?irnd(5,12):irnd(2,4);
+  for(let i=0;i<leafN;i++) spawnLeaf(tx+rnd(-.5,.5),ty+rnd(-.5,.5),rnd(18,46),o.dark);
+  dropRes(tx,ty,'wood',2);
+  sfx(90,.09,'square',.09,-30);
+  shakeCam(.5);
+  if(o.hp<=0) beginFall(o,k);
+}
+function woodChips(x,y,dir){
+  const n=irnd(3,8);
+  for(let i=0;i<n;i++){
+    parts.push({x,y,z:rnd(10,20),
+      vx:Math.cos(rnd(6.28))*rnd(.5,1.8)+dir*.7, vy:Math.sin(rnd(6.28))*rnd(.4,1.2),
+      vz:rnd(20,52), g:110, life:rnd(.5,1),
+      col:pick(['#8a6a42','#6a4e30','#a98456','#5f4830']), chip:true});
+  }
+}
+/* The final blow does not delete the tree - it tips it over. */
+function beginFall(o,k){
+  const away=angTo(P.x,P.y,o.x+.5,o.y+.5);
+  o.fall={t:0, dur:1.15, dir:(Math.cos(away)>=0?1:-1)*(1+rnd(-.18,.18)), crashed:false, key:k};
+  o.hp=0;
+  sfx(70,.5,'sawtooth',.10,-40);
+}
+function tickFalls(dt){
+  objs.forEach((o,k)=>{
+    if(o.shake>0) o.shake=Math.max(0,o.shake-dt*1.6);
+    if(!o.fall) return;
+    o.fall.t+=dt;
+    if(!o.fall.crashed&&o.fall.t>=o.fall.dur){
+      o.fall.crashed=true;
+      const x=o.x+.5, y=o.y+.5;
+      // it comes down hard: dust, a burst of leaves, and the ground shakes
+      shakeCam(2.2);
+      sfx(55,.55,'sawtooth',.14,-30);
+      for(let i=0;i<14;i++) spawnLeaf(x+rnd(-1.4,1.4),y+rnd(-1,1),rnd(4,26),o.dark);
+      for(let i=0;i<12;i++)
+        parts.push({x:x+rnd(-1,1),y:y+rnd(-.6,.6),z:rnd(2,10),
+          vx:rnd(-1.4,1.4),vy:rnd(-.8,.8),vz:rnd(6,20),g:60,life:rnd(.5,1.1),
+          col:'rgba(150,140,115,.55)'});
+      P.res.wood+=irnd(3,5); refreshRes();
+      floatTxt(x,y,'+WOOD','#c09a60');
+    }
+    // it lies there a moment, then is cleared away and a stump is left
+    if(o.fall.crashed&&o.fall.t>=o.fall.dur+1.1){
+      objs.delete(k);
+      objs.set(k,OB('stump',o.x,o.y,1,{seedv:objSeed(o)}));
+    }
+  });
+}
+function shakeCam(a){ camShake=Math.max(camShake||0,a); }
+let camShake=0;
+
 function meleeSwing(){
   if(!INT&&levi&&dist(levi.x,levi.y,P.x,P.y)<WEAPONS[P.tier].rng+1.8&&P.atkCd<=0){
     P.atkCd=WEAPONS[P.tier].cd; P.swing=.22; hitLeviathan(mdmg()); sfx(140,.08,'sawtooth',.08,-60); return;
@@ -3958,9 +4298,14 @@ function meleeSwing(){
     return;
   }
   if(P.fishing) cancelFishing();
+  if(P.chop||P.mining) return;             // one swing at a time
+  const tgt=treeInFront();
+  if(tgt&&P.atkCd<=0){ startChop(tgt); return; }
+  const rk=rockInFront();
+  if(rk&&P.atkCd<=0){ startMine(rk); return; }
   const w=WEAPONS[P.tier];
   if(P.atkCd>0) return;
-  P.atkCd=w.cd; P.swing=.22; sfx(140,.08,'sawtooth',.08,-60);
+  P.atkCd=w.cd; P.swing=.22; P.swingAlt=!P.swingAlt; sfx(140,.08,'sawtooth',.08,-60);
   const fx=Math.cos(P.face), fy=Math.sin(P.face);
   // hit enemies
   let hitSome=false;
@@ -3977,17 +4322,12 @@ function meleeSwing(){
     const k=K(hx+dx,hy+dy); const o=objs.get(k);
     if(!o) continue;
     if(dist(hx+dx+.5,hy+dy+.5,P.x,P.y)>w.rng+.8) continue;
-    if(o.t==='sapling'||o.t==='bseed'){ objs.delete(k); P.res[o.t==='sapling'?'wood':'berry']+=1; refreshRes();
+    if(o.t==='stump'){ objs.delete(k); P.res.wood+=1; refreshRes();
+      floatTxt(o.x+.5,o.y,'+WOOD','#c09a60'); woodChips(o.x+.5,o.y+.5,1); sfx(80,.08,'square',.07); hitSome=true; }
+    else if(o.t==='sapling'||o.t==='bseed'){ objs.delete(k); P.res[o.t==='sapling'?'wood':'berry']+=1; refreshRes();
       floatTxt(o.x+.5,o.y,'UPROOTED','#9a8a6a'); }
-    else if(o.t==='tree'){ o.hp-=12+P.tier*6; dropRes(o.x+.5,o.y+.5,'wood',2); sfx(90,.07,'square',.07);
-      if(o.hp<=0){objs.delete(k); P.res.wood+=irnd(3,5); refreshRes(); floatTxt(o.x+.5,o.y,'+WOOD','#c09a60');} hitSome=true;}
-    else if(o.t==='rock'&&P.pick<0){ floatTxt(o.x+.5,o.y,'CRAFT A PICKAXE','#e07060'); }
-    else if(o.t==='rock'){ P.usePick=.25; o.hp-=10+P.tier*6; dropRes(o.x+.5,o.y+.5,'stone',2); sfx(70,.06,'square',.07);
-      if(o.hp<=0){objs.delete(k); P.res.stone+=irnd(3,5); refreshRes(); floatTxt(o.x+.5,o.y,'+STONE','#aab0b8');} hitSome=true;}
-    else if(o.t==='iron'){ P.usePick=.25; if(P.pick<1){floatTxt(o.x+.5,o.y,'NEED STONE PICK','#e07060');} else {o.hp-=10+P.tier*5; dropRes(o.x+.5,o.y+.5,'iron',2); sfx(110,.06,'square',.07);
-      if(o.hp<=0){objs.delete(k); P.res.iron+=irnd(3,5); refreshRes(); floatTxt(o.x+.5,o.y,'+IRON','#d09060');}} hitSome=true;}
-    else if(o.t==='crystal'){ P.usePick=.25; if(P.pick<2){floatTxt(o.x+.5,o.y,'NEED IRON PICK','#e07060');} else {o.hp-=10+P.tier*5; dropRes(o.x+.5,o.y+.5,'crystal',2); sfx(500,.08,'triangle',.06);
-      if(o.hp<=0){objs.delete(k); P.res.crystal+=irnd(2,4); refreshRes(); floatTxt(o.x+.5,o.y,'+CRYSTAL','#b08fe8');}} hitSome=true;}
+    else if(o.t==='tree'){ /* handled by the axe, see startChop */ }
+    else if(o.t==='rock'||o.t==='iron'||o.t==='crystal'){ /* handled by the pickaxe, see startMine */ }
     else if(o.t==='bush'&&o.berries>0){ o.berries=0; P.res.berry+=irnd(2,3); refreshRes(); floatTxt(o.x+.5,o.y,'+BERRIES','#d05575'); }
     else if(o.t==='grave'){ o.hp=0; objs.delete(k);
       const inYard=tiles[idx(o.x,o.y)]===4;
@@ -4352,6 +4692,80 @@ function drawCompass(){
   g.fillStyle='#c9a227'; g.beginPath(); g.arc(R,R,3,0,7); g.fill();
   const lbl=document.getElementById('compassLbl');
   if(lbl) lbl.textContent=Math.round(dist(P.x,P.y,mark.x,mark.y))+'m';
+}
+
+/* ------------------------------------------------------------------
+   WIND
+   One global wind that everything answers to: foliage, grass and the
+   leaves that blow through. Mostly gentle, with the occasional gust
+   that builds, passes and dies away again.
+------------------------------------------------------------------ */
+const WIND={
+  dir:.7,            // radians, drifts slowly
+  base:.22,          // the everyday breeze
+  s:.22,             // current strength, 0..1
+  gustT:0, gustLen:0, gustAmp:0,
+  next:rnd(6,16)
+};
+function tickWind(dt){
+  WIND.dir+=Math.sin(performance.now()/9000)*dt*.08;
+  WIND.base=.16+Math.sin(performance.now()/23000)*.09;
+  if(WIND.gustT>0){
+    WIND.gustT-=dt;
+    // a gust swells and fades rather than switching on
+    const q=1-Math.abs(1-2*(1-WIND.gustT/WIND.gustLen));
+    WIND.s=clamp(WIND.base+WIND.gustAmp*Math.max(0,q),0,1);
+    if(WIND.gustT<=0) WIND.next=rnd(12,30);
+  }else{
+    WIND.next-=dt;
+    WIND.s+=((WIND.base)-WIND.s)*Math.min(1,dt*1.6);
+    if(WIND.next<=0){
+      WIND.gustLen=rnd(3.5,7); WIND.gustT=WIND.gustLen;
+      WIND.gustAmp=rnd(.3,.7);
+    }
+  }
+  tickLeaves(dt);
+}
+/* Blowing leaves. Only near trees, only a few at a time, chunky. */
+let leaves=[];
+function tickLeaves(dt){
+  const want=WIND.s<.35?1:WIND.s<.6?3:7;
+  if(leaves.length<want&&Math.random()<dt*(1.2+WIND.s*4)&&!INT){
+    // find a tree near the player to shed one
+    let src2=null, tries=0;
+    objs.forEach(o=>{
+      if(src2||tries>400) return; tries++;
+      if(o.t!=='tree'||o.dead) return;
+      if(dist(o.x,o.y,P.x,P.y)<15&&Math.random()<.08) src2=o;
+    });
+    if(src2) spawnLeaf(src2.x+rnd(-.4,.4),src2.y+rnd(-.4,.4),rnd(26,44),src2.dark);
+  }
+  for(let i=leaves.length-1;i>=0;i--){
+    const l=leaves[i];
+    l.life-=dt;
+    if(l.life<=0){ leaves.splice(i,1); continue; }
+    const gust=.5+WIND.s*2.2;
+    l.x+=Math.cos(WIND.dir)*gust*dt*l.drift;
+    l.y+=Math.sin(WIND.dir)*gust*dt*l.drift;
+    l.spin+=dt*l.spinR;
+    l.z-=dt*l.fall;                              // settles as it travels
+    l.z+=Math.sin(l.spin*.7)*dt*5;               // and lifts on the eddies
+    if(l.z<0) l.z=0;
+  }
+}
+function spawnLeaf(x,y,z,dark){
+  leaves.push({x,y,z,life:rnd(3,7),spin:rnd(6.28),spinR:rnd(1.4,3.4),
+    drift:rnd(.7,1.5),fall:rnd(3,7),
+    col:dark?pick(['#1d4526','#173c2b','#214b2e']):pick(['#2e6438','#3a7040','#467a42','#5d7a34','#7a6a2a'])});
+}
+function drawLeaves(t){
+  leaves.forEach(l=>{
+    const lx=nearX(l.x,camWXg), ly=nearX(l.y,camWYg);
+    const [sx,sy]=w2s(lx,ly);
+    const s=2+Math.abs(Math.cos(l.spin))*2;      // spins edge-on and flat again
+    octx.fillStyle=l.col;
+    octx.fillRect(sx-s/2,sy-l.z-s/2,s,Math.max(1,s*.7));
+  });
 }
 
 /* ---------- input ---------- */
@@ -5858,7 +6272,9 @@ function update(dt){
     else if(buildMode) { tryPlace(); mouse.down=false; }
     else if(!anyPanelOpen()) meleeSwing();
   }
-  P.atkCd-=dt; P.swing=Math.max(0,P.swing-dt); P.gcd-=dt; P.hurtT=Math.max(0,P.hurtT-dt); cannonCd=Math.max(0,cannonCd-dt);
+  P.atkCd-=dt; P.swing=Math.max(0,P.swing-dt); P.gcd-=dt;
+  tickChop(dt); tickMine(dt); tickFalls(dt);
+  camShake=Math.max(0,(camShake||0)-dt*7); P.hurtT=Math.max(0,P.hurtT-dt); cannonCd=Math.max(0,cannonCd-dt);
   // safety net: never let the player be trapped floating in open sea
   if(!P.sail&&!P.mount&&!INT&&isWater(P.x,P.y)){
     P.stuckT=(P.stuckT||0)+dt;
@@ -6034,6 +6450,7 @@ function update(dt){
   }
 
   noteSeen();
+  tickWind(dt);
   drawCompass();
   // camera. When you cross the seam the target jumps a whole world, so snap
   // instead of sweeping - the view stays continuous because everything else
@@ -6042,6 +6459,10 @@ function update(dt){
   const jump=Math.abs(cx-cam.x)>MAP*TW/4||Math.abs(cy-cam.y)>MAP*TH/4;
   if(jump){ cam.x=cx; cam.y=cy; }
   else { cam.x+=(cx-cam.x)*Math.min(1,dt*6); cam.y+=(cy-cam.y)*Math.min(1,dt*6); }
+  if(camShake>0){
+    cam.x+=Math.sin(performance.now()/18)*camShake;
+    cam.y+=Math.cos(performance.now()/13)*camShake*.6;
+  }
 
   // hand cooldown UI (cheap)
   document.querySelectorAll('#handWrap .slot[data-card]').forEach(el=>{
@@ -7976,7 +8397,12 @@ function emberBlast(p){
 function updateParts(dt){
   parts=parts.filter(p=>{
     p.life-=dt;
-    if(p.vz!==undefined){p.z=(p.z||0)+p.vz*dt; p.vz-=14*dt; if(p.z<0)p.z=0;}
+    // wood chips are heavier than sparks and clatter to the ground
+    if(p.g!==undefined){
+      p.z=(p.z||0)+p.vz*dt; p.vz-=p.g*dt;
+      if(p.z<0){ p.z=0; p.vz=-p.vz*.28; p.vx*=.5; p.vy*=.5; }
+    }
+    else if(p.vz!==undefined){p.z=(p.z||0)+p.vz*dt; p.vz-=14*dt; if(p.z<0)p.z=0;}
     p.x+=(p.vx||0)*dt; p.y+=(p.vy||0)*dt;
     return p.life>0;
   });
@@ -7984,7 +8410,7 @@ function updateParts(dt){
 }
 
 /* ---------- rendering ---------- */
-const TCOL={0:['#1e5a74','#1a4f66'],1:['#a89468','#a08c62'],2:['#28601f','#275e1e'],3:['#132e18','#122d17'],4:['#3f3f30','#3e3e2f']};
+const TCOL={0:['#1e5a74','#1a4f66'],1:['#a89468','#a08c62'],2:['#28601f','#275e1e'],3:['#132e18','#122d17'],4:['#3f3f30','#3e3e2f'],5:['#4a5340','#48513e']};
 function w2s(x,y){ return [(x-y)*TW/2-cam.x+VW/2, (x+y)*TH/2-cam.y+VH/2]; }
 
 function render(){
@@ -8010,6 +8436,7 @@ function render(){
   const t=performance.now()/1000;
   // where the camera is in world terms - everything picks its nearest copy of itself from here
   const camWY=(cam.y/(TH/2)+cam.x/(TW/2))/2, camWX=cam.y/(TH/2)-camWY;
+  camWXg=camWX; camWYg=camWY;
   if(t-clearT>.5){ clearT=t; rebuildClearance(); }
   // ---- ground pass ----
   for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
@@ -8100,10 +8527,22 @@ function render(){
       const vars=grassSprites[tt][k];
       return vars[(grp+(v%3))%vars.length][fr];
     };
-    if(!(tier===0&&grassSkipBare)) octx.drawImage(sprAt(tier),sx-GW/2,sy-GTOP);
+    // forest floor: mossy and dim under a stand, blended across the whole
+    // clump rather than a disc beneath each trunk
+    const fdens=forestDens.get(K(x,y));
+    if(fdens){
+      octx.fillStyle='rgba(10,26,14,'+Math.min(.42,fdens*.055).toFixed(3)+')';
+      octx.beginPath();
+      octx.moveTo(sx,sy-1); octx.lineTo(sx+TW/2+1,sy+TH/2);
+      octx.lineTo(sx,sy+TH+1); octx.lineTo(sx-TW/2-1,sy+TH/2);
+      octx.closePath(); octx.fill();
+    }
+    // the whole sward leans with the wind, taller grass leaning further
+    const gw=Math.cos(WIND.dir)*WIND.s*(tier*2.1)*(.6+Math.sin(t*1.3+x*.35+y*.21)*.4);
+    if(!(tier===0&&grassSkipBare)) octx.drawImage(sprAt(tier),sx-GW/2+gw,sy-GTOP);
     if(grassFeather&&blend>.35&&tier<3){
       octx.globalAlpha=Math.min(1,blend);
-      octx.drawImage(sprAt(tier+1),sx-GW/2,sy-GTOP);
+      octx.drawImage(sprAt(tier+1),sx-GW/2+gw,sy-GTOP);
       octx.globalAlpha=1;
     }
   }
@@ -8205,6 +8644,7 @@ function render(){
   projs.forEach(p=>draws.push({d:p.x+p.y+.01,f:()=>drawProj(p,t)}));
   parts.forEach(p=>draws.push({d:p.x+p.y+.02,f:()=>drawPart(p)}));
   draws.sort((a,b)=>a.d-b.d).forEach(d=>d.f());
+  drawLeaves(t);
 
   // floats
   octx.textAlign='center'; octx.font='bold 13px Courier New';
@@ -8309,6 +8749,7 @@ function cube(sx,sy,w,h,top,left,right){ // simple iso cube: sy is base center
 /* One soft shadow sprite, baked once and stretched per object. Cheaper than
    building a gradient every call and it reads far better than a flat ellipse. */
 let shadowSpr=null, lightSpr=null, warmSpr=null;
+let camWXg=0, camWYg=0;
 /* Cave lighting used to build a fresh gradient for every torch, geode and
    crystal vein on every single frame. These two are baked once and simply
    stretched wherever a light is needed. */
@@ -8394,7 +8835,7 @@ function drawObj(o,t){
   if(o.t==='blk') return;
   // _dx/_dy are this object's nearest copy to the camera across the seam
   const ox=(o._dx===undefined?o.x:o._dx), oy=(o._dy===undefined?o.y:o._dy);
-  const [sx,syRaw]=w2s(ox+.5,oy+.5); const sy=syRaw;
+  let [sx,syRaw]=w2s(ox+.5,oy+.5); const sy=syRaw;   // sx shifts when a rock is struck
   if(GROUNDED.has(o.t)) groundPatch(sx,sy+4,o.big?30:19,objSeed(o),'built');
   if(o.t==='cwall'){
     shadow(sx,sy,18);
@@ -8551,8 +8992,21 @@ function drawObj(o,t){
   }
   if(o.t==='tree'){
     const sd=objSeed(o);
-    if(!o.dead) groundPatch(sx,sy+3,17+(sd%5),sd,'tree');
-    shadow(sx,sy,20);
+    /* If this tree stands between you and the camera, fade it so you are
+       never hidden behind foliage. Only the tree actually in the way. */
+    let faded=false;
+    if(!o.fall){
+      const [psx,psy]=w2s(P.x,P.y);
+      const V0=PINE[pineVariant(sd)];
+      if(Math.abs(psx-sx)<V0.w*1.1 && psy>sy-V0.h-6 && psy<sy+10 &&
+         (o.y+o.x)>(P.y+P.x)){
+        o._fade=Math.min(1,(o._fade||0)+.12);
+      } else o._fade=Math.max(0,(o._fade||0)-.10);
+      if(o._fade>0){ octx.globalAlpha=1-o._fade*.62; faded=true; }
+    }
+    // no ring of bare earth under each trunk - the floor is shaded across
+    // the whole stand instead, in the grass pass
+    shadow(sx,sy,15);
     if(o.dead){
       octx.strokeStyle='#4a4438'; octx.lineWidth=5;
       octx.beginPath(); octx.moveTo(sx,sy); octx.lineTo(sx,sy-34); octx.stroke();
@@ -8565,21 +9019,62 @@ function drawObj(o,t){
       if(o.hp<o.maxhp) hpBar(sx,sy-56,o.hp/o.maxhp);
       return;
     }
-    // slight variation in size and lean so no two trees stand identically
-    const sc=.86+((sd>>3)%29)/100, lean=(((sd>>9)%13)-6)*.10;
-    octx.save();
-    octx.translate(sx,sy); octx.scale(sc,sc); octx.transform(1,0,lean*.06,1,0,0); octx.translate(-sx,-sy);
-    octx.fillStyle=o.dark?'#2a1e12':'#4a3220'; octx.fillRect(sx-4,sy-30,8,30);
-    const c1=o.dark?'#153920':'#1d5c18', c2=o.dark?'#102e19':'#174d13', c3=o.dark?'#1e4a2a':'#2f7a24';
-    cube(sx,sy-26,22,18,c3,c2,c1);
-    cube(sx,sy-46,15,14,c3,c2,c1);
-    octx.restore();
-    if(o.hp<o.maxhp) hpBar(sx,sy-70,o.hp/o.maxhp);
+    drawPine(o,sx,sy,sd,t);
+    if(faded) octx.globalAlpha=1;
+    if(o.hp<o.maxhp&&!o.fall) hpBar(sx,sy-PINE[pineVariant(sd)].h-16,o.hp/o.maxhp);
+  }
+  else if(o.t==='under'){
+    // ferns, fallen logs, mossy stones and saplings - the floor of a wood
+    const sd=o.seedv||objSeed(o);
+    const dk=o.dark;
+    if(o.v===0){                                   // fern
+      const c1=dk?'#1a3f26':'#2e6438', c2=dk?'#122a1f':'#214b2e';
+      for(let i=0;i<5;i++){
+        const a=(-.9+i*.45), L=7+((sd>>i)%5);
+        octx.strokeStyle=i%2?c1:c2; octx.lineWidth=2;
+        octx.beginPath(); octx.moveTo(sx,sy);
+        octx.quadraticCurveTo(sx+Math.cos(a)*L*.6,sy-L*.7,sx+Math.cos(a)*L,sy-L*.5);
+        octx.stroke();
+      }
+    }else if(o.v===1){                             // fallen log
+      octx.fillStyle='#3b2a19';
+      octx.beginPath(); octx.ellipse(sx,sy-3,13,4.5,.12,0,7); octx.fill();
+      octx.fillStyle='#4a3524'; octx.fillRect(sx-13,sy-6,26,3);
+      octx.fillStyle='#a98456'; octx.beginPath(); octx.ellipse(sx+13,sy-3,2.4,4,0,0,7); octx.fill();
+      octx.fillStyle='rgba(70,110,58,.5)'; octx.fillRect(sx-9,sy-7,7,2); octx.fillRect(sx+3,sy-6,5,2);
+    }else if(o.v===2){                             // mossy stone
+      octx.fillStyle='#5a6068'; octx.beginPath(); octx.ellipse(sx,sy-3,8,5.5,0,0,7); octx.fill();
+      octx.fillStyle='#6f757e'; octx.beginPath(); octx.ellipse(sx-2,sy-4.5,5,3,0,0,7); octx.fill();
+      octx.fillStyle='rgba(70,110,58,.55)';
+      octx.beginPath(); octx.ellipse(sx+2,sy-2,4,2,0,0,7); octx.fill();
+    }else{                                         // sapling
+      const c1=dk?'#1a3f26':'#2e6438';
+      octx.fillStyle='#4a3524'; octx.fillRect(sx-1,sy-9,2,9);
+      octx.fillStyle=c1;
+      octx.beginPath(); octx.moveTo(sx-5,sy-8); octx.lineTo(sx+5,sy-8); octx.lineTo(sx,sy-16); octx.closePath(); octx.fill();
+      octx.beginPath(); octx.moveTo(sx-3.5,sy-13); octx.lineTo(sx+3.5,sy-13); octx.lineTo(sx,sy-19); octx.closePath(); octx.fill();
+    }
+  }
+  else if(o.t==='stump'){
+    // what is left after a tree comes down: a short trunk with a pale cut face
+    const sd=o.seedv||objSeed(o);
+    groundPatch(sx,sy+2,13+(sd%4),sd,'tree');
+    shadow(sx,sy,11);
+    octx.fillStyle=o.dark?'#241a10':'#3b2a19';
+    octx.fillRect(sx-6,sy-9,12,10);
+    octx.fillStyle=o.dark?'#2f2216':'#4a3524';
+    octx.fillRect(sx-6,sy-9,4,10);
+    octx.fillStyle='#a98456';
+    octx.beginPath(); octx.ellipse(sx,sy-9,6.5,3,0,0,7); octx.fill();
+    octx.strokeStyle='rgba(90,70,42,.8)'; octx.lineWidth=1;
+    octx.beginPath(); octx.ellipse(sx,sy-9,3.6,1.7,0,0,7); octx.stroke();
+    octx.beginPath(); octx.ellipse(sx,sy-9,1.6,.8,0,0,7); octx.stroke();
   }
   else if(o.t==='rock'||o.t==='iron'||o.t==='crystal'){
     const sd=objSeed(o);
     groundPatch(sx,sy+2,14+(sd%4),sd,'rock');
     shadow(sx,sy,16);
+    if(o.shake>0){ const j=Math.sin(o.shake*38)*o.shake*5*(o.shakeDir||1); sx+=j; }
     const cols=o.t==='rock'?['#6a7078','#4a5058','#3a4048']:o.t==='iron'?['#6a5a4a','#4a3c30','#3a2e24']:['#5a4a7a','#40305a','#302044'];
     cube(sx,sy,16,13,cols[0],cols[2],cols[1]);
     cube(sx-8,sy+3,8,8,cols[0],cols[2],cols[1]);
@@ -9503,30 +9998,62 @@ function drawPlayer(t){
   else shadow(sx,sy,10);
   const bob=(keys['w']||keys['a']||keys['s']||keys['d'])?Math.sin(t*11)*1.6:Math.sin(t*3)*.8;
   const flip=Math.cos(P.face)<0?-1:1;
-  // legs
-  const st=(keys['w']||keys['a']||keys['s']||keys['d'])?Math.sin(t*11)*3:0;
-  octx.fillStyle='#20262a';
-  octx.fillRect(sx-5,sy-9+st,4,10); octx.fillRect(sx+1,sy-9-st,4,10);
-  // cloak body
+  const moving=(keys['w']||keys['a']||keys['s']||keys['d']);
+  const st=moving?Math.sin(t*11)*3:0;
   const CK=P.custom.cloak, SKC=P.custom.skin;
-  octx.fillStyle=CK[1]; octx.beginPath();
-  octx.moveTo(sx-8,sy-2);octx.lineTo(sx+8,sy-2);octx.lineTo(sx+6,sy-24+bob);octx.lineTo(sx-6,sy-24+bob);octx.closePath();octx.fill();
-  octx.fillStyle=CK[0]; octx.fillRect(sx-6,sy-24+bob,12,10);
-  // head + hood (or hair, if the hood is down)
+  const AC=P.custom.accent||'#c8641e';
+  // the robe hem swings a little when you move, and in a real gust
+  const gust=(typeof WIND!=='undefined')?Math.max(0,WIND.s-.45)*3:0;
+  const hem=(moving?Math.sin(t*11)*1.2:0)+Math.cos(WIND?WIND.dir:0)*gust;
+  // ---- boots ----
+  octx.fillStyle='#20262a';
+  octx.fillRect(sx-5,sy-9+st,4,8); octx.fillRect(sx+1,sy-9-st,4,8);
+  octx.fillStyle='#141a1d';                                  // dark leather boots
+  octx.fillRect(sx-6,sy-3+st,5,3); octx.fillRect(sx+1,sy-3-st,5,3);
+  // ---- robe: skirt, then the body over it ----
+  octx.fillStyle=CK[1];
+  octx.beginPath();
+  octx.moveTo(sx-8+hem,sy-2); octx.lineTo(sx+8+hem,sy-2);
+  octx.lineTo(sx+6,sy-16); octx.lineTo(sx-6,sy-16);
+  octx.closePath(); octx.fill();
+  octx.fillStyle=CK[0]; octx.fillRect(sx-6,sy-24+bob,12,9);   // torso
+  octx.fillStyle=CK[1]; octx.fillRect(sx-6,sy-16,12,2);       // shade where they meet
+  // ---- belt ----
+  octx.fillStyle='#2f2216'; octx.fillRect(sx-6,sy-17+bob*.4,12,3);
+  octx.fillStyle='#b8912f'; octx.fillRect(sx-1,sy-17+bob*.4,3,3);   // buckle
+  // ---- the chest accent that makes the character his own ----
+  octx.fillStyle=AC; octx.fillRect(sx-2,sy-24+bob,4,7);
+  octx.fillStyle='rgba(0,0,0,.22)'; octx.fillRect(sx-2,sy-19+bob,4,2);
+  // ---- shoulders, and gloved hands at rest ----
+  octx.fillStyle=CK[1];
+  octx.fillRect(sx-8,sy-24+bob,3,5); octx.fillRect(sx+5,sy-24+bob,3,5);
+  if(!P.chop&&!P.mining&&P.swing<=0){
+    octx.fillStyle='#2f2216';
+    octx.fillRect(sx-8,sy-19+bob+(moving?Math.sin(t*11)*1.2:0),3,3);
+    octx.fillRect(sx+5,sy-19+bob-(moving?Math.sin(t*11)*1.2:0),3,3);
+  }
+  // ---- head, hood or hair ----
   octx.fillStyle=SKC; octx.fillRect(sx-4,sy-31+bob,8,8);
-  const hoodUp=P.custom.hood!==0, HR=P.custom.hair;
+  octx.fillStyle='rgba(0,0,0,.18)'; octx.fillRect(sx-4,sy-24+bob,8,1);  // jaw shadow
+  const hoodUp=P.custom.hood!==0, HRS=P.custom.hair, HRC=P.custom.haircol||'#1e1a18';
   if(hoodUp){
     octx.fillStyle=CK[0];
     octx.beginPath();octx.moveTo(sx-6,sy-30+bob);octx.lineTo(sx+6,sy-30+bob);octx.lineTo(sx,sy-38+bob);octx.closePath();octx.fill();
     octx.fillRect(sx-6,sy-32+bob,12,4);
+    octx.fillStyle='rgba(0,0,0,.45)'; octx.fillRect(sx-4,sy-30+bob,8,4);   // shaded under the hood
   }else{
     octx.fillStyle=CK[1]; octx.fillRect(sx-6,sy-24+bob,12,4);   // hood bunched at the neck
-    if(HR){
-      octx.fillStyle=HR;
-      octx.fillRect(sx-5,sy-34+bob,10,4);
-      octx.fillRect(sx-5,sy-31+bob,2,6);
-      octx.fillRect(sx+3,sy-31+bob,2,6);
-      octx.fillRect(sx-4,sy-36+bob,8,2);
+    if(HRS&&HRS.length){
+      // hair drifts a touch when you run or when the wind gets up
+      const hw=(moving?Math.sin(t*11)*.9:0)+gust*1.6*Math.cos(WIND?WIND.dir:0);
+      const top=sy-31+bob;
+      octx.fillStyle=HRC;
+      HRS.forEach(b=>{
+        const drift=(b[1]<0?0:hw*(.3+b[1]*.06));
+        octx.fillRect(sx+b[0]*(flip>0?1:-1)+drift-(flip>0?0:b[2]),top+b[1],b[2],b[3]);
+      });
+      octx.fillStyle='rgba(255,255,255,.10)';
+      octx.fillRect(sx-4,top-3,8,1);                            // a little sheen on top
     }
   }
   octx.fillStyle='#e0d0a0'; octx.fillRect(sx+(flip>0?1:-3),sy-29+bob,2,2); // eye glint
@@ -9537,18 +10064,130 @@ function drawPlayer(t){
     octx.fillRect(sx-5,sy-8+st,4,5); octx.fillRect(sx+1,sy-8-st,4,5); }
   if(P.armor.head){ octx.fillStyle=ARM_TIER[P.armor.head.tier].col;
     octx.fillRect(sx-5,sy-33+bob,10,4); octx.fillRect(sx-5,sy-33+bob,2,7); octx.fillRect(sx+3,sy-33+bob,2,7); }
-  // sword
-  const w=WEAPONS[P.tier];
-  const swingA=P.swing>0?(1-P.swing/.22)*2.2-1.1:0;
-  const a=P.face+(P.swing>0?swingA:.5);
-  const hx=sx+Math.cos(a)*14, hyy=sy-14+bob+Math.sin(a)*7;
-  octx.strokeStyle='#2a2018'; octx.lineWidth=3;
-  octx.beginPath(); octx.moveTo(sx+flip*6,sy-14+bob); octx.lineTo(hx,hyy); octx.stroke();
-  octx.strokeStyle=w.col; octx.lineWidth=4;
-  octx.beginPath(); octx.moveTo(hx,hyy); octx.lineTo(hx+Math.cos(a)*16,hyy+Math.sin(a)*8); octx.stroke();
-  if(P.swing>0){ // slash arc
-    octx.strokeStyle='rgba(230,220,190,.55)'; octx.lineWidth=3;
-    octx.beginPath(); octx.arc(sx,sy-10,w.rng*26,P.face-1,P.face+1); octx.stroke();
+  /* ------------------------------------------------------------------
+     TOOLS
+     One good sword, one axe, one pickaxe. Only ever one in hand: the axe
+     while chopping, the pick while mining, the sword otherwise. Each has
+     its own motion - a fast slash, a heavy chop, an overhead strike.
+  ------------------------------------------------------------------ */
+  const fl=Math.cos(P.face)<0?-1:1;
+  // the hand the tool is held in, and where the swing pivots from
+  const gripX=sx+fl*5, gripY=sy-17+bob;
+
+  function drawSword(ang,lean){
+    const c=Math.cos(ang)*fl, s2=Math.sin(ang);
+    const hx=gripX+c*4, hy=gripY+s2*4;
+    // dark leather grip
+    octx.strokeStyle='#2a1e14'; octx.lineWidth=3;
+    octx.beginPath(); octx.moveTo(gripX-c*3,gripY-s2*3); octx.lineTo(hx,hy); octx.stroke();
+    // pommel
+    octx.fillStyle='#b8912f'; octx.fillRect(gripX-c*5-1,gripY-s2*5-1,3,3);
+    // crossguard, across the blade
+    const px2=Math.cos(ang+Math.PI/2)*fl, py2=Math.sin(ang+Math.PI/2);
+    octx.strokeStyle='#8a8578'; octx.lineWidth=2;
+    octx.beginPath();
+    octx.moveTo(hx+px2*5,hy+py2*5); octx.lineTo(hx-px2*5,hy-py2*5); octx.stroke();
+    // blade: a wide bright face with a darker edge behind it
+    octx.strokeStyle='#7d858e'; octx.lineWidth=4;
+    octx.beginPath(); octx.moveTo(hx,hy); octx.lineTo(hx+c*19,hy+s2*19); octx.stroke();
+    octx.strokeStyle='#b9c0c8'; octx.lineWidth=2;
+    octx.beginPath(); octx.moveTo(hx+c*2,hy+s2*2); octx.lineTo(hx+c*17,hy+s2*17); octx.stroke();
+    // a worn nick or two near the tip
+    octx.fillStyle='#5f666e';
+    octx.fillRect(hx+c*13-1,hy+s2*13-1,2,2);
+  }
+  function drawAxe(ang){
+    const c=Math.cos(ang)*fl, s2=Math.sin(ang);
+    const hx=gripX+c*15, hy=gripY+s2*15;
+    octx.strokeStyle='#6a4e30'; octx.lineWidth=3;          // wooden haft
+    octx.beginPath(); octx.moveTo(gripX,gripY); octx.lineTo(hx,hy); octx.stroke();
+    octx.strokeStyle='#4a3524'; octx.lineWidth=1;
+    octx.beginPath(); octx.moveTo(gripX,gripY); octx.lineTo(hx,hy); octx.stroke();
+    // dark head with a curved bit
+    const px2=Math.cos(ang+Math.PI/2)*fl, py2=Math.sin(ang+Math.PI/2);
+    octx.fillStyle='#2f353b';
+    octx.beginPath();
+    octx.moveTo(hx+px2*6,hy+py2*6);
+    octx.lineTo(hx-px2*3,hy-py2*3);
+    octx.lineTo(hx+c*6-px2*2,hy+s2*6-py2*2);
+    octx.lineTo(hx+c*5+px2*7,hy+s2*5+py2*7);
+    octx.closePath(); octx.fill();
+    octx.fillStyle='#5f666e';                              // worn edge
+    octx.fillRect(hx+c*4+px2*5-1,hy+s2*4+py2*5-1,3,3);
+  }
+  function drawPick(ang){
+    const c=Math.cos(ang)*fl, s2=Math.sin(ang);
+    const hx=gripX+c*14, hy=gripY+s2*14;
+    octx.strokeStyle='#6a4e30'; octx.lineWidth=3;          // haft
+    octx.beginPath(); octx.moveTo(gripX,gripY); octx.lineTo(hx,hy); octx.stroke();
+    // a head that sweeps both ways - clearly not an axe
+    const px2=Math.cos(ang+Math.PI/2)*fl, py2=Math.sin(ang+Math.PI/2);
+    octx.strokeStyle='#3a4046'; octx.lineWidth=3;
+    octx.beginPath();
+    octx.moveTo(hx+px2*9-c*3,hy+py2*9-s2*3);
+    octx.quadraticCurveTo(hx,hy-2,hx-px2*9-c*3,hy-py2*9-s2*3);
+    octx.stroke();
+    octx.fillStyle='#8a9098';                              // bright points
+    octx.fillRect(hx+px2*9-c*3-1,hy+py2*9-s2*3-1,2,2);
+    octx.fillRect(hx-px2*9-c*3-1,hy-py2*9-s2*3-1,2,2);
+    octx.fillStyle='#2a1e14';                              // collar
+    octx.fillRect(hx-2,hy-2,4,4);
+  }
+
+  // ---- axe: a heavy chop, slow up and fast down ----
+  if(P.chop){
+    const c=P.chop; let ang;
+    if(c.t<CHOP_WINDUP){ const q=c.t/CHOP_WINDUP; ang=-.5-q*1.6; }
+    else if(c.t<CHOP_WINDUP+CHOP_FALL){ const q=(c.t-CHOP_WINDUP)/CHOP_FALL; ang=-2.1+q*3.0; }
+    else { const q=(c.t-CHOP_WINDUP-CHOP_FALL)/CHOP_RECOVER; ang=.9-q*.5; }
+    const lean=c.t<CHOP_WINDUP?-(c.t/CHOP_WINDUP)*2
+      :c.t<CHOP_WINDUP+CHOP_FALL?-2+((c.t-CHOP_WINDUP)/CHOP_FALL)*5
+      :3*(1-(c.t-CHOP_WINDUP-CHOP_FALL)/CHOP_RECOVER);
+    octx.save();
+    octx.translate(sx,sy-12+bob); octx.rotate(lean*.035*fl); octx.translate(-sx,-(sy-12+bob));
+    drawAxe(ang);
+    octx.restore();
+  }
+  // ---- pickaxe: straight up over the head, then down hard ----
+  else if(P.mining){
+    const m=P.mining; let ang;
+    if(m.t<MINE_WINDUP){ const q=m.t/MINE_WINDUP; ang=-.4-q*2.0; }        // higher than the axe
+    else if(m.t<MINE_WINDUP+MINE_FALL){ const q=(m.t-MINE_WINDUP)/MINE_FALL; ang=-2.4+q*3.2; }
+    else { const q=(m.t-MINE_WINDUP-MINE_FALL)/MINE_RECOVER; ang=.8-q*.5; }
+    const lean=m.t<MINE_WINDUP?-(m.t/MINE_WINDUP)*2.6
+      :m.t<MINE_WINDUP+MINE_FALL?-2.6+((m.t-MINE_WINDUP)/MINE_FALL)*6
+      :3.4*(1-(m.t-MINE_WINDUP-MINE_FALL)/MINE_RECOVER);
+    octx.save();
+    octx.translate(sx,sy-12+bob); octx.rotate(lean*.032*fl); octx.translate(-sx,-(sy-12+bob));
+    drawPick(ang);
+    octx.restore();
+  }
+  // ---- sword: held low at rest, a fast slash when swung ----
+  else {
+    const w=WEAPONS[P.tier];
+    let ang, lean=0;
+    if(P.swing>0){
+      const q=1-P.swing/.22;
+      // alternating slash direction, so consecutive swings mirror each other
+      const dirS=P.swingAlt?-1:1;
+      ang=(-1.5+q*3.0)*dirS;
+      lean=Math.sin(q*Math.PI)*2.4*dirS;
+    }else{
+      ang=1.25+Math.sin(t*3)*.04;                    // resting point-down at his side
+    }
+    octx.save();
+    octx.translate(sx,sy-12+bob); octx.rotate(lean*.03*fl); octx.translate(-sx,-(sy-12+bob));
+    drawSword(ang,lean);
+    octx.restore();
+    if(P.swing>0){
+      // a thin, pale slash trail - not a magic effect
+      const q=1-P.swing/.22, dirS=P.swingAlt?-1:1;
+      octx.strokeStyle='rgba(226,222,208,'+(.45*(1-q)).toFixed(2)+')';
+      octx.lineWidth=2;
+      octx.beginPath();
+      octx.arc(sx,sy-14+bob,17,(-1.5+q*3.0)*dirS-1.0*dirS,(-1.5+q*3.0)*dirS,dirS<0);
+      octx.stroke();
+    }
   }
   if(P.shield>0){
     octx.strokeStyle='rgba(216,207,174,'+(.4+Math.sin(t*6)*.15)+')'; octx.lineWidth=2;
@@ -9574,6 +10213,14 @@ function drawProj(p,t){
 function drawPart(p){
   const px=(p._dx===undefined?p.x:p._dx), py=(p._dy===undefined?p.y:p._dy);
   const [sx,sy]=w2s(px,py);
+  if(p.g!==undefined){                       // wood chips and crash dust
+    octx.globalAlpha=clamp(p.life*2,0,1);
+    octx.fillStyle=p.col;
+    const s2=p.chip?2:3;
+    octx.fillRect(sx-s2/2,sy-(p.z||0)-s2/2,s2,s2);
+    octx.globalAlpha=1;
+    return;
+  }
   if(p.sz){
     octx.globalAlpha=clamp(p.life*2.5,0,1);
     octx.fillStyle=p.col; octx.fillRect(sx-p.sz/2,sy-(p.z||0)*26-p.sz/2,p.sz,p.sz);
@@ -9591,13 +10238,48 @@ function drawPart(p){
 
 /* ---------- character customization ---------- */
 const SKINS=['#d8b890','#c9a06d','#9a734f','#5f473a'];
-const CLOAKS=[['#39474d','#2a3438'],['#8a4a26','#5f3018'],['#4a6a3a','#324a26'],
-  ['#5a3a7a','#3e2856'],['#7a3030','#521f1f'],['#8a8268','#5f5a46']];
-let custSel={skin:1,cloak:0,hair:1,hood:0};
+/* Robe colours: muted, all of them at home in a dark wood. [light,dark] */
+const CLOAKS=[
+  ['#39474d','#2a3438'],  // charcoal
+  ['#23282c','#15181b'],  // black
+  ['#2c3a58','#1c2740'],  // navy
+  ['#39527c','#25375a'],  // dark blue
+  ['#31543a','#1f3a26'],  // forest green
+  ['#25402c','#16281c'],  // dark green
+  ['#4a3524','#2f2216'],  // deep brown
+  ['#5c2630','#3c161e'],  // burgundy
+  ['#7a3030','#521f1f'],  // muted red
+  ['#8a4a26','#5f3018'],  // dark orange
+  ['#5a3a7a','#3e2856'],  // dusty purple
+  ['#2f5f5a','#1d403c'],  // muted teal
+  ['#54718a','#3a4f62'],  // faded blue
+  ['#c4b48c','#8f8163'],  // cream
+  ['#8a8268','#5f5a46']   // pale grey
+];
+/* The chest accent that makes the character recognisable, kept subtle. */
+const ACCENTS=[['BURNT ORANGE','#c8641e'],['DARK RED','#8a2a20'],['MUTED GOLD','#b8912f'],
+  ['PALE BLUE','#7fa8c8'],['DARK GREEN','#3f7040'],['CREAM','#d8cfae']];
+/* Muted hair colours. */
+const HAIRCOL=[['BLACK','#1e1a18'],['DARK BROWN','#3a2618'],['BROWN','#5a3a22'],
+  ['LIGHT BROWN','#7d5734'],['GINGER','#a8541c'],['BLONDE','#c8a95e'],
+  ['DARK BLONDE','#9a8046'],['GREY','#8a8578'],['WHITE','#ddd8cc']];
+/* Ten readable silhouettes. Each is a list of blocks drawn relative to the
+   top of the head, so they stay chunky at gameplay scale. */
+const HAIRSTYLES=[
+  ['BALD',        []],
+  ['SHORT MESSY', [[-5,-3,10,4],[-5,0,2,3],[3,0,2,3],[-3,-5,3,2],[1,-5,3,2]]],
+  ['MEDIUM MESSY',[[-5,-4,10,5],[-6,0,2,5],[4,0,2,5],[-2,-6,3,2],[2,-6,2,2]]],
+  ['SHAGGY',      [[-6,-4,12,5],[-6,0,2,8],[4,0,2,8],[-4,-6,4,2],[1,-6,4,2],[-6,6,3,2]]],
+  ['SWEPT',       [[-5,-4,10,4],[-5,0,2,3],[3,0,2,4],[2,-6,5,2],[5,-4,2,4]]],
+  ['CROPPED',     [[-5,-2,10,3],[-5,0,1,2],[4,0,1,2]]],
+  ['FRINGE',      [[-5,-4,10,4],[-5,0,10,2],[-5,0,2,4],[3,0,2,4]]],
+  ['TIED BACK',   [[-5,-3,10,4],[-5,0,2,2],[3,0,2,2],[-8,0,3,5],[-8,4,2,3]]],
+  ['PONYTAIL',    [[-5,-3,10,4],[-5,0,2,2],[3,0,2,2],[-8,1,3,7],[-9,6,2,4]]],
+  ['SHOULDER',    [[-6,-4,12,5],[-6,0,2,11],[4,0,2,11],[-3,-6,3,2],[1,-6,3,2]]],
+  ['WAVY',        [[-6,-4,12,5],[-6,0,2,7],[4,0,2,7],[-6,5,3,2],[3,6,3,2],[-2,-6,4,2]]]
+];
+let custSel={skin:1,cloak:0,hair:1,haircol:0,accent:0,hood:0};
 const HOODS=[['HOOD UP',1],['HOOD DOWN',0]];
-const HAIRS=[['BALD',null],['BLACK','#1e1a18'],['BROWN','#5a3a22'],['BLONDE','#d8b45a'],
-  ['RED','#a8401c'],['WHITE','#e0dcd0'],['GREY','#8a8578'],['VIOLET','#9a6fd0'],
-  ['TEAL','#3aa08a'],['CRIMSON','#8a2020']];
 function titleHelp(){
   refreshHelp();
   const el=document.getElementById('helpPanel');
@@ -9618,11 +10300,28 @@ function showCust(){
 }
 function pickOpt(k,i){ custSel[k]=i; applyCustom(); buildSwatches(); drawPrev(); sfx(400,.05,'square',.06); }
 function buildSwatches(){
+  // hairstyles are shown as tiny drawings of themselves, not colour chips
   const hr=document.getElementById('hairRow');
-  if(hr) hr.innerHTML=HAIRS.map((c,i)=>
-    '<div class="sw'+(custSel.hair===i?' sel':'')+'" title="'+c[0]+'" style="background:'
-    +(c[1]||'repeating-linear-gradient(45deg,#2a3034,#2a3034 3px,#1a1e22 3px,#1a1e22 6px)')
-    +'" onclick="pickOpt(\'hair\','+i+')"></div>').join('');
+  if(hr) hr.innerHTML=HAIRSTYLES.map((c,i)=>
+    '<div class="sw'+(custSel.hair===i?' sel':'')+'" title="'+c[0]+'" '
+    +'style="background:#1c2124;position:relative" onclick="pickOpt(\'hair\','+i+')">'
+    +'<canvas class="hairPrev" data-hi="'+i+'" width="26" height="26" '
+    +'style="width:100%;height:100%;image-rendering:pixelated"></canvas></div>').join('');
+  if(hr) hr.querySelectorAll('.hairPrev').forEach(cv=>{
+    const g=cv.getContext('2d'), i=+cv.dataset.hi;
+    g.clearRect(0,0,26,26);
+    g.fillStyle=SKINS[custSel.skin]; g.fillRect(9,9,8,10);
+    g.fillStyle=HAIRCOL[custSel.haircol][1];
+    HAIRSTYLES[i][1].forEach(b=>g.fillRect(13+b[0],9+b[1],b[2],b[3]));
+  });
+  const hc=document.getElementById('hairColRow');
+  if(hc) hc.innerHTML=HAIRCOL.map((c,i)=>
+    '<div class="sw'+(custSel.haircol===i?' sel':'')+'" title="'+c[0]+'" style="background:'+c[1]
+    +'" onclick="pickOpt(\'haircol\','+i+')"></div>').join('');
+  const ac=document.getElementById('accentRow');
+  if(ac) ac.innerHTML=ACCENTS.map((c,i)=>
+    '<div class="sw'+(custSel.accent===i?' sel':'')+'" title="'+c[0]+'" style="background:'+c[1]
+    +'" onclick="pickOpt(\'accent\','+i+')"></div>').join('');
   const hd=document.getElementById('hoodRow');
   if(hd) hd.innerHTML=HOODS.map((c,i)=>
     '<div class="sw'+(custSel.hood===i?' sel':'')+'" style="width:auto;padding:0 10px;height:26px;'
@@ -9636,7 +10335,8 @@ function buildSwatches(){
 function pickSkin(i){ custSel.skin=i; applyCustom(); buildSwatches(); drawPrev(); sfx(420,.05,'square',.06); }
 function pickCloak(i){ custSel.cloak=i; applyCustom(); buildSwatches(); drawPrev(); sfx(380,.05,'square',.06); }
 function applyCustom(){ P.custom={skin:SKINS[custSel.skin], cloak:CLOAKS[custSel.cloak],
-  hair:HAIRS[custSel.hair][1], hood:HOODS[custSel.hood][1]}; }
+  hair:HAIRSTYLES[custSel.hair][1], haircol:HAIRCOL[custSel.haircol][1],
+  accent:ACCENTS[custSel.accent][1], hood:HOODS[custSel.hood][1]}; }
 function drawPrev(){
   const c=document.getElementById('custPrev'), g=c.getContext('2d');
   g.clearRect(0,0,44,56);
@@ -9647,10 +10347,14 @@ function drawPrev(){
   g.fillStyle=CK[1]; g.beginPath();
   g.moveTo(cx-10,50); g.lineTo(cx+10,50); g.lineTo(cx+8,22); g.lineTo(cx-8,22); g.closePath(); g.fill();
   g.fillStyle=CK[0]; g.fillRect(cx-8,22,16,10);
-  g.fillStyle='#c8552f'; g.fillRect(cx-5,29,10,3);
+  g.fillStyle='#2f2216'; g.fillRect(cx-8,31,16,3);              // belt
+  g.fillStyle='#b8912f'; g.fillRect(cx-2,31,4,3);
+  g.fillStyle=ACCENTS[custSel.accent][1]; g.fillRect(cx-3,22,6,9);   // chest accent
+  g.fillStyle=CK[1]; g.fillRect(cx-11,22,3,7); g.fillRect(cx+8,22,3,7);  // shoulders
   g.fillStyle=SK; g.fillRect(cx-6,10,12,11);
   g.fillStyle='#2a2a2a'; g.fillRect(cx-4,15,3,3); g.fillRect(cx+2,15,3,3);
-  const HR=HAIRS[custSel.hair][1], hoodUp=HOODS[custSel.hood][1];
+  const HRS=HAIRSTYLES[custSel.hair][1], HRC=HAIRCOL[custSel.haircol][1];
+  const hoodUp=HOODS[custSel.hood][1];
   if(hoodUp){
     g.fillStyle=CK[0];
     g.fillRect(cx-8,8,16,5);
@@ -9658,16 +10362,15 @@ function drawPrev(){
   }else{
     // hood down: it bunches at the shoulders and the hair shows
     g.fillStyle=CK[1]; g.fillRect(cx-9,20,18,5);
-    if(HR){
-      g.fillStyle=HR;
-      g.fillRect(cx-7,7,14,6);
-      g.fillRect(cx-7,7,3,9);
-      g.fillRect(cx+4,7,3,9);
-      g.fillRect(cx-6,5,12,3);
-    }
+    g.fillStyle=HRC;
+    HRS.forEach(b=>g.fillRect(cx+b[0]*1.3,10+b[1]*1.3,Math.max(2,b[2]*1.3),Math.max(2,b[3]*1.3)));
   }
-  g.fillStyle='#8a8578'; g.fillRect(cx+10,26,3,18);
-  g.fillStyle='#3a2a1a'; g.fillRect(cx+8,42,7,3);
+  // the sword, held down at his side
+  g.fillStyle='#3a2a1a'; g.fillRect(cx+11,26,3,6);              // grip
+  g.fillStyle='#8a8578'; g.fillRect(cx+9,31,7,2);               // crossguard
+  g.fillStyle='#b9c0c8'; g.fillRect(cx+11,33,3,13);             // blade
+  g.fillStyle='#7d858e'; g.fillRect(cx+13,33,1,13);
+  g.fillStyle='#b8912f'; g.fillRect(cx+11,24,3,2);              // pommel
 }
 function beginGame(){
   const nm=(document.getElementById('heroName').value.trim()||'WANDERER').toUpperCase();
